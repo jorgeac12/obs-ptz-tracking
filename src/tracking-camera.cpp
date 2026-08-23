@@ -1,0 +1,168 @@
+/*
+PTZ Tracking Control for OBS Studio
+Copyright (C) 2026 Jorge Oliveira
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+*/
+
+#include "tracking-camera.hpp"
+
+using namespace ptztrack;
+
+TrackingCamera::TrackingCamera(const CameraConfig &cfg, QObject *parent)
+	: QObject(parent), m_cfg(cfg)
+{
+	m_client = new TrackingClient(this);
+	m_client->setEndpoint(cfg.host, cfg.user, cfg.password);
+	connect(&m_pollTimer, &QTimer::timeout, this, [this]() { refresh(); });
+}
+
+void TrackingCamera::startPolling(int intervalMs)
+{
+	refresh();
+	m_pollTimer.start(intervalMs);
+}
+
+void TrackingCamera::stopPolling()
+{
+	m_pollTimer.stop();
+}
+
+void TrackingCamera::setOnline(bool online)
+{
+	if (m_online != online) {
+		m_online = online;
+		emit onlineChanged(online);
+	}
+}
+
+void TrackingCamera::refresh()
+{
+	m_client->readTracking([this](bool ok, QMap<QString, QString> values) {
+		if (!ok) {
+			if (++m_failCount >= kMaxFailBeforeOffline)
+				setOnline(false);
+			return;
+		}
+		m_failCount = 0;
+		m_state = TrackingState::fromMap(values);
+		setOnline(true);
+		emit stateChanged();
+	});
+}
+
+void TrackingCamera::beginInflight()
+{
+	if (m_inflight++ == 0)
+		emit busyChanged(true);
+}
+
+void TrackingCamera::endInflight()
+{
+	if (--m_inflight <= 0) {
+		m_inflight = 0;
+		emit busyChanged(false);
+	}
+}
+
+void TrackingCamera::applyWrite(const QMap<QString, QString> &keys, bool applyTrack)
+{
+	beginInflight();
+	m_client->writeTracking(keys, applyTrack, [this](bool ok) {
+		endInflight();
+		// Reconcile UI with the camera regardless of success.
+		if (ok)
+			refresh();
+	});
+}
+
+void TrackingCamera::setTrack(bool on)
+{
+	// Guard: the toggle VISCA is identical for on and off, so only send it
+	// when the state actually changes. Compare against the last known state.
+	if (m_state.valid && m_state.track == on)
+		return;
+	QMap<QString, QString> keys;
+	keys.insert(key::Track, on ? "1" : "0");
+	applyWrite(keys, /*applyTrack=*/true);
+}
+
+void TrackingCamera::toggleTrack()
+{
+	setTrack(!m_state.track);
+}
+
+void TrackingCamera::setMode(Mode mode)
+{
+	QMap<QString, QString> keys;
+	keys.insert(key::Mode, modeToString(mode));
+	applyWrite(keys, false);
+}
+
+void TrackingCamera::setFigure(Figure figure, int customThresh)
+{
+	QMap<QString, QString> keys;
+	keys.insert(key::Body, "customized");
+	switch (figure) {
+	case Figure::Full:
+		keys.insert(key::BodyMode, "0");
+		keys.insert(key::BodyThresh, QString::number(FigureFullThresh));
+		break;
+	case Figure::Upper:
+		keys.insert(key::BodyMode, "0");
+		keys.insert(key::BodyThresh, QString::number(FigureUpperThresh));
+		break;
+	case Figure::Close:
+		keys.insert(key::BodyMode, "0");
+		keys.insert(key::BodyThresh, QString::number(FigureCloseThresh));
+		break;
+	case Figure::Custom: {
+		int t = customThresh;
+		if (t < FigureThreshMin)
+			t = FigureThreshMin;
+		if (t > FigureThreshMax)
+			t = FigureThreshMax;
+		keys.insert(key::BodyMode, "1");
+		keys.insert(key::BodyThresh, QString::number(t));
+		break;
+	}
+	default:
+		return;
+	}
+	applyWrite(keys, false);
+}
+
+void TrackingCamera::setAutoZoom(bool on)
+{
+	QMap<QString, QString> keys;
+	keys.insert(key::AutoZoom, on ? "1" : "0");
+	applyWrite(keys, false);
+}
+
+void TrackingCamera::setAutoTilt(bool on)
+{
+	QMap<QString, QString> keys;
+	keys.insert(key::AutoTilt, on ? "1" : "0");
+	applyWrite(keys, false);
+}
+
+void TrackingCamera::setPosition(Position pos)
+{
+	QMap<QString, QString> keys;
+	keys.insert(key::StopDirection, positionToString(pos));
+	applyWrite(keys, false);
+}
+
+void TrackingCamera::setRetention(int seconds)
+{
+	if (seconds < RetentionMin)
+		seconds = RetentionMin;
+	if (seconds > RetentionMax)
+		seconds = RetentionMax;
+	QMap<QString, QString> keys;
+	keys.insert(key::RetentionTime, QString::number(seconds));
+	applyWrite(keys, false);
+}

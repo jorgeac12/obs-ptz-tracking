@@ -1,0 +1,68 @@
+/*
+PTZ Tracking Control for OBS Studio
+Copyright (C) 2026 Jorge Oliveira
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+*/
+
+#pragma once
+
+#include "tracking-protocol.hpp"
+#include "tracking-client.hpp"
+#include "config.hpp"
+
+#include <QObject>
+#include <QTimer>
+
+// One camera: owns a TrackingClient, polls state, exposes high-level setters,
+// and enforces the track on/off guard (only sends the toggle VISCA when the
+// desired state differs from what the camera reports).
+class TrackingCamera : public QObject {
+	Q_OBJECT
+
+public:
+	explicit TrackingCamera(const CameraConfig &cfg, QObject *parent = nullptr);
+
+	const CameraConfig &config() const { return m_cfg; }
+	const ptztrack::TrackingState &state() const { return m_state; }
+	bool online() const { return m_online; }
+	bool busy() const { return m_inflight > 0; }
+
+	void startPolling(int intervalMs = 3000);
+	void stopPolling();
+	void refresh(); // one-shot read
+
+	// High-level actions (each is one serialized write transaction).
+	void setTrack(bool on);
+	void toggleTrack();
+	void setMode(ptztrack::Mode mode);
+	void setFigure(ptztrack::Figure figure, int customThresh = -1);
+	void setAutoZoom(bool on);
+	void setAutoTilt(bool on);
+	void setPosition(ptztrack::Position pos);
+	void setRetention(int seconds);
+
+signals:
+	void stateChanged();
+	void onlineChanged(bool online);
+	void busyChanged(bool busy);
+
+private:
+	void applyWrite(const QMap<QString, QString> &keys, bool applyTrack);
+	void beginInflight();
+	void endInflight();
+	void setOnline(bool online);
+
+	CameraConfig m_cfg;
+	TrackingClient *m_client = nullptr;
+	QTimer m_pollTimer;
+	ptztrack::TrackingState m_state;
+	bool m_online = false;
+	int m_failCount = 0;
+	int m_inflight = 0;
+
+	static constexpr int kMaxFailBeforeOffline = 2;
+};

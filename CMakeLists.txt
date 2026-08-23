@@ -1,0 +1,63 @@
+cmake_minimum_required(VERSION 3.28...3.30)
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCOPE)
+
+project(${_name} VERSION ${_version})
+
+# This plugin needs both the OBS frontend API (to add a dock + hotkeys) and Qt.
+option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" ON)
+option(ENABLE_QT "Use Qt functionality" ON)
+
+include(compilerconfig)
+include(defaults)
+include(helpers)
+
+add_library(${CMAKE_PROJECT_NAME} MODULE)
+
+find_package(libobs REQUIRED)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs)
+
+if(ENABLE_FRONTEND_API)
+  find_package(obs-frontend-api REQUIRED)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::obs-frontend-api)
+endif()
+
+if(ENABLE_QT)
+  # Network: HTTP + Digest auth to talk to the cameras. OBS ships Qt6Network
+  # on Windows and macOS (obs-ptz links it the same way), so this is safe.
+  find_package(Qt6 COMPONENTS Core Widgets Network)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Network)
+  target_compile_options(
+    ${CMAKE_PROJECT_NAME}
+    PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
+  )
+  set_target_properties(
+    ${CMAKE_PROJECT_NAME}
+    PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON
+  )
+endif()
+
+# Generate plugin-support.c (defines PLUGIN_NAME/PLUGIN_VERSION and obs_log).
+configure_file(src/plugin-support.c.in "${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c" @ONLY)
+target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE src)
+
+target_sources(
+  ${CMAKE_PROJECT_NAME}
+  PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c"
+    src/plugin-support.h
+    src/plugin-main.cpp
+    src/tracking-client.cpp
+    src/tracking-client.hpp
+    src/tracking-camera.cpp
+    src/tracking-camera.hpp
+    src/tracking-protocol.hpp
+    src/camera-panel.cpp
+    src/camera-panel.hpp
+    src/tracking-dock.cpp
+    src/tracking-dock.hpp
+    src/config.cpp
+    src/config.hpp
+)
+
+set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
