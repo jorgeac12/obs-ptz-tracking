@@ -4,7 +4,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCO
 
 project(${_name} VERSION ${_version})
 
-# This plugin needs both the OBS frontend API (to add a dock + hotkeys) and Qt.
+# Dock + hotkeys need the frontend API; camera I/O needs Qt (incl. Network for
+# HTTP Digest). The template's helpers create the plugin-support target from
+# src/plugin-support.{c.in,h} automatically -- we must NOT duplicate it here.
 option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" ON)
 option(ENABLE_QT "Use Qt functionality" ON)
 
@@ -23,8 +25,6 @@ if(ENABLE_FRONTEND_API)
 endif()
 
 if(ENABLE_QT)
-  # Network: HTTP + Digest auth to talk to the cameras. OBS ships Qt6Network
-  # on Windows and macOS (obs-ptz links it the same way), so this is safe.
   find_package(Qt6 COMPONENTS Core Widgets Network)
   target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Network)
   target_compile_options(
@@ -37,15 +37,9 @@ if(ENABLE_QT)
   )
 endif()
 
-# Generate plugin-support.c (defines PLUGIN_NAME/PLUGIN_VERSION and obs_log).
-configure_file(src/plugin-support.c.in "${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c" @ONLY)
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE src)
-
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE
-    "${CMAKE_CURRENT_BINARY_DIR}/plugin-support.c"
-    src/plugin-support.h
     src/plugin-main.cpp
     src/tracking-client.cpp
     src/tracking-client.hpp
