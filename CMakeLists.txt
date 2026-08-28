@@ -27,6 +27,16 @@ endif()
 if(ENABLE_QT)
   find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network)
   target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Network)
+
+  # Belt-and-suspenders: on the Windows obs-deps prebuilt Qt6, the interface
+  # include dirs from Qt6::Core were not reaching the compile line, leaving
+  # <QString>/<QObject>/<QWidget> unresolved. Add them explicitly.
+  get_target_property(_qt_core_inc Qt6::Core INTERFACE_INCLUDE_DIRECTORIES)
+  message(STATUS "PTZTRACK diag: Qt6::Core INTERFACE_INCLUDE_DIRECTORIES = ${_qt_core_inc}")
+  target_include_directories(
+    ${CMAKE_PROJECT_NAME} SYSTEM PRIVATE
+    ${Qt6Core_INCLUDE_DIRS} ${Qt6Widgets_INCLUDE_DIRS} ${Qt6Network_INCLUDE_DIRS}
+  )
   target_compile_options(
     ${CMAKE_PROJECT_NAME}
     PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
