@@ -23,7 +23,8 @@ struct CameraConfig {
 
 namespace ptzconfig {
 
-// The two Lagoinha cameras, pre-loaded so the plugin opens working.
+// Example cameras, pre-loaded so the dock opens with something to show.
+// Replace with your own via cameras.json (see README).
 QList<CameraConfig> defaultCameras();
 
 // Load from <module config>/cameras.json; returns defaults if absent/empty.

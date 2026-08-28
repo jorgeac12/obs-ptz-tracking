@@ -9,9 +9,8 @@ It complements [`glikely/obs-ptz`](https://github.com/glikely/obs-ptz) (which
 handles pan/tilt/zoom and presets): this plugin owns **tracking only**, in a
 separate dock, so the two can be docked side by side.
 
-> Built for the live-production PC at Igreja Lagoinha, driving two
-> `RUNPU NDI 30X` cameras. Cameras are pre-configured; edit `cameras.json` (see
-> below) for other setups.
+> Ships with two example cameras. Point it at your own cameras by editing
+> `cameras.json` (see **Configuring cameras** below).
 
 ## Features
 

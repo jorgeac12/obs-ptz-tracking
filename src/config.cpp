@@ -39,8 +39,8 @@ static QString deobfuscate(const QString &s)
 QList<CameraConfig> ptzconfig::defaultCameras()
 {
 	return {
-		{"ptz01", "PTZ01 Central", "10.10.2.99", "admin", "admin"},
-		{"ptz02", "PTZ02 Lateral", "10.10.2.98", "admin", "admin"},
+		{"ptz01", "PTZ Camera 1", "192.168.1.101", "admin", "admin"},
+		{"ptz02", "PTZ Camera 2", "192.168.1.102", "admin", "admin"},
 	};
 }
 
@@ -72,7 +72,11 @@ QList<CameraConfig> ptzconfig::loadCameras()
 		c.name = QString::fromUtf8(obs_data_get_string(item, "name"));
 		c.host = QString::fromUtf8(obs_data_get_string(item, "host"));
 		c.user = QString::fromUtf8(obs_data_get_string(item, "user"));
-		c.password = deobfuscate(QString::fromUtf8(obs_data_get_string(item, "pw")));
+		// "pw" is the obfuscated form written by saveCameras. A hand-edited
+		// file may instead use a plaintext "password" field -- accept both.
+		QString pw = QString::fromUtf8(obs_data_get_string(item, "pw"));
+		QString plain = QString::fromUtf8(obs_data_get_string(item, "password"));
+		c.password = !plain.isEmpty() ? plain : deobfuscate(pw);
 		if (!c.host.isEmpty())
 			out.append(c);
 		obs_data_release(item);

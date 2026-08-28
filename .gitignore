@@ -28,3 +28,6 @@
 # Local reference material (not part of the plugin)
 .DS_Store
 Bench/
+
+# Local deployment config (real camera IPs/credentials, never published)
+deploy/
