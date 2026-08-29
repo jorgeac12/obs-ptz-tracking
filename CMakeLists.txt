@@ -5,8 +5,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCO
 project(${_name} VERSION ${_version})
 
 # Dock + hotkeys need the frontend API; camera I/O needs Qt (incl. Network for
-# HTTP Digest). The template's helpers create the plugin-support target from
-# src/plugin-support.{c.in,h} automatically -- we must NOT duplicate it here.
+# HTTP Digest). NOTE: these options are also enabled in CMakePresets.json's
+# cacheVariables -- a cached value there overrides these defaults, so both must
+# be true. The template's plugin-support target is created by helpers_common;
+# we must NOT duplicate it here.
 option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" ON)
 option(ENABLE_QT "Use Qt functionality" ON)
 
@@ -27,33 +29,6 @@ endif()
 if(ENABLE_QT)
   find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network)
   target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Network)
-
-  # On the Windows obs-deps prebuilt Qt6, Qt6::Core's interface include dirs did
-  # not reach the compile line and Qt6Core_INCLUDE_DIRS is empty (Qt6 is
-  # target-based), leaving <QString>/<QObject>/<QWidget> unresolved. Derive the
-  # Qt include root from Qt6_DIR (.../lib/cmake/Qt6) and add the module dirs.
-  get_filename_component(_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
-  get_target_property(_qt_core_inc Qt6::Core INTERFACE_INCLUDE_DIRECTORIES)
-  set(_probe1 "${_qt_root}/include/QtCore/qstring.h")
-  set(_probe2 "${_qt_root}/include/QtCore/QtCore")
-  if(EXISTS "${_probe1}")
-    set(_diag_found "YES at ${_qt_root}/include")
-  else()
-    set(_diag_found "NO")
-  endif()
-  message(
-    FATAL_ERROR
-    "PTZTRACK DIAG | Qt6_DIR=${Qt6_DIR} | _qt_root=${_qt_root} | "
-    "qstring.h found=${_diag_found} | Qt6::Core.INTERFACE_INCLUDE_DIRECTORIES=${_qt_core_inc}"
-  )
-  target_include_directories(
-    ${CMAKE_PROJECT_NAME} SYSTEM PRIVATE
-    "${_qt_root}/include"
-    "${_qt_root}/include/QtCore"
-    "${_qt_root}/include/QtGui"
-    "${_qt_root}/include/QtWidgets"
-    "${_qt_root}/include/QtNetwork"
-  )
   target_compile_options(
     ${CMAKE_PROJECT_NAME}
     PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
