@@ -52,12 +52,23 @@ binary loads on OBS 31.x and 32.x.
 
 ## Installing on Windows
 
-Extract the built plugin into either:
+The release `.zip` uses the per-user portable layout
+(`obs-ptz-tracking/bin/64bit/…` + `obs-ptz-tracking/data/…`), so install it
+per-user — **no admin required**:
 
-- `%ProgramFiles%\obs-studio\obs-plugins\64bit\` (with `data\` alongside), or
-- `%AppData%\obs-studio\plugins\obs-ptz-tracking\` (`bin\64bit\` + `data\`).
+1. Open Explorer and go to `%AppData%\obs-studio\plugins\` (create the
+   `plugins` folder if it does not exist).
+2. Copy the whole `obs-ptz-tracking` folder from the zip into it, so you end up
+   with:
+   ```
+   %AppData%\obs-studio\plugins\obs-ptz-tracking\bin\64bit\obs-ptz-tracking.dll
+   %AppData%\obs-studio\plugins\obs-ptz-tracking\data\locale\...
+   ```
+3. Fully quit and reopen OBS, then enable the dock from **Docks → PTZ Tracking**.
 
-Then start OBS and enable the dock from **Docks → PTZ Tracking**.
+> Do **not** extract into `C:\Program Files\obs-studio\`: that tree uses a
+> different layout (`obs-plugins\64bit\` + `data\obs-plugins\`), and the zip's
+> `bin\64bit\` structure will not be found there.
 
 ## Configuring cameras
 
