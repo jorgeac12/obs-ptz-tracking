@@ -25,6 +25,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QFrame>
 #include <QSignalBlocker>
 #include <QFont>
+#include <QTimer>
 
 using namespace ptztrack;
 
@@ -41,6 +42,7 @@ CameraPanel::CameraPanel(TrackingCamera *camera, QWidget *parent)
 	connect(m_camera, &TrackingCamera::stateChanged, this, &CameraPanel::syncFromState);
 	connect(m_camera, &TrackingCamera::onlineChanged, this, &CameraPanel::syncOnline);
 	connect(m_camera, &TrackingCamera::busyChanged, this, &CameraPanel::syncBusy);
+	connect(m_camera, &TrackingCamera::commandFinished, this, &CameraPanel::onCommandFinished);
 
 	syncOnline(m_camera->online());
 	syncFromState();
@@ -68,7 +70,16 @@ void CameraPanel::buildUi()
 	connect(m_trackButton, &QPushButton::clicked, this, [this]() {
 		if (m_syncing)
 			return;
-		m_camera->setTrack(m_trackButton->isChecked());
+		// Do NOT let the button commit to the clicked state: a live operator
+		// must never see "ON" unless the camera confirmed it. Snap the button
+		// back to the last confirmed state and fire the command; syncFromState
+		// will turn it green only once a poll confirms the camera changed.
+		bool desired = m_trackButton->isChecked();
+		{
+			QSignalBlocker b(m_trackButton);
+			m_trackButton->setChecked(m_camera->state().track);
+		}
+		m_camera->setTrack(desired);
 	});
 
 	header->addWidget(m_statusDot);
@@ -268,6 +279,17 @@ void CameraPanel::syncBusy(bool busy)
 	// the user can't stack conflicting writes (mirrors the web UI).
 	if (m_camera->online())
 		setControlsEnabled(!busy);
+}
+
+void CameraPanel::onCommandFinished(bool ok)
+{
+	if (ok)
+		return;
+	// A command the camera rejected must be visible, not silent. Flash the
+	// status dot red with a tooltip; the next poll restores it via syncOnline.
+	m_statusDot->setStyleSheet("color:#c62828;");
+	m_statusDot->setToolTip(T("Command.Failed"));
+	QTimer::singleShot(1500, this, [this]() { syncOnline(m_camera->online()); });
 }
 
 void CameraPanel::setControlsEnabled(bool enabled)

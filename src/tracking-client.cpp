@@ -168,7 +168,17 @@ void TrackingClient::runStep()
 			finishCurrent(false);
 			return;
 		}
-		m_current.lastBody = reply->readAll();
+		// A transport-level success can still carry an HTTP error status (this
+		// firmware answers some unsupported calls with a 4xx, or a 200 whose
+		// body is "405 method not allow"). Treat >=400 and that body as failure
+		// so a command the camera rejected is never reported as applied.
+		int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		QByteArray body = reply->readAll();
+		if (status >= 400 || body.contains("method not allow")) {
+			finishCurrent(false);
+			return;
+		}
+		m_current.lastBody = body;
 		m_current.index++;
 		runStep();
 	});

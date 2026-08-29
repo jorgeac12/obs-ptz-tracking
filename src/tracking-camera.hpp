@@ -49,6 +49,9 @@ signals:
 	void stateChanged();
 	void onlineChanged(bool online);
 	void busyChanged(bool busy);
+	// Emitted when a write transaction settles. ok=false means the camera did
+	// not accept the command; the UI must not present it as applied.
+	void commandFinished(bool ok);
 
 private:
 	void applyWrite(const QMap<QString, QString> &keys, bool applyTrack);

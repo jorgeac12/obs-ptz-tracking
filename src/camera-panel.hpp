@@ -36,6 +36,7 @@ private slots:
 	void syncFromState();
 	void syncOnline(bool online);
 	void syncBusy(bool busy);
+	void onCommandFinished(bool ok);
 
 private:
 	void buildUi();

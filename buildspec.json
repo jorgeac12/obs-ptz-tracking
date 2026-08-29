@@ -38,7 +38,7 @@
     },
     "name": "obs-ptz-tracking",
     "displayName": "PTZ Tracking Control",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "Jorge Oliveira",
     "website": "https://github.com/jorgeac12/obs-ptz-tracking",
     "email": "jorgedatapoints@gmail.com"

@@ -73,7 +73,11 @@ void TrackingCamera::applyWrite(const QMap<QString, QString> &keys, bool applyTr
 	beginInflight();
 	m_client->writeTracking(keys, applyTrack, [this](bool ok) {
 		endInflight();
-		// Reconcile UI with the camera regardless of success.
+		emit commandFinished(ok);
+		// Reconcile the UI with the camera's real state after a successful
+		// write. On failure we deliberately do NOT refresh: the last known
+		// state is still the truth, so the UI keeps showing what the camera
+		// actually is rather than the change the user attempted.
 		if (ok)
 			refresh();
 	});
