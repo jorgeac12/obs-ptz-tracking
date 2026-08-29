@@ -28,14 +28,22 @@ if(ENABLE_QT)
   find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network)
   target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Network)
 
-  # Belt-and-suspenders: on the Windows obs-deps prebuilt Qt6, the interface
-  # include dirs from Qt6::Core were not reaching the compile line, leaving
-  # <QString>/<QObject>/<QWidget> unresolved. Add them explicitly.
+  # On the Windows obs-deps prebuilt Qt6, Qt6::Core's interface include dirs did
+  # not reach the compile line and Qt6Core_INCLUDE_DIRS is empty (Qt6 is
+  # target-based), leaving <QString>/<QObject>/<QWidget> unresolved. Derive the
+  # Qt include root from Qt6_DIR (.../lib/cmake/Qt6) and add the module dirs.
+  get_filename_component(_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
+  message(STATUS "PTZTRACK Qt6_DIR=${Qt6_DIR}")
+  message(STATUS "PTZTRACK _qt_root=${_qt_root}")
   get_target_property(_qt_core_inc Qt6::Core INTERFACE_INCLUDE_DIRECTORIES)
-  message(STATUS "PTZTRACK diag: Qt6::Core INTERFACE_INCLUDE_DIRECTORIES = ${_qt_core_inc}")
+  message(STATUS "PTZTRACK Qt6::Core includes=${_qt_core_inc}")
   target_include_directories(
     ${CMAKE_PROJECT_NAME} SYSTEM PRIVATE
-    ${Qt6Core_INCLUDE_DIRS} ${Qt6Widgets_INCLUDE_DIRS} ${Qt6Network_INCLUDE_DIRS}
+    "${_qt_root}/include"
+    "${_qt_root}/include/QtCore"
+    "${_qt_root}/include/QtGui"
+    "${_qt_root}/include/QtWidgets"
+    "${_qt_root}/include/QtNetwork"
   )
   target_compile_options(
     ${CMAKE_PROJECT_NAME}
