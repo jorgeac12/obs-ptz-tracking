@@ -52,23 +52,36 @@ binary loads on OBS 31.x and 32.x.
 
 ## Installing on Windows
 
-The release `.zip` uses the per-user portable layout
-(`obs-ptz-tracking/bin/64bit/…` + `obs-ptz-tracking/data/…`), so install it
-per-user — **no admin required**:
+Two zips are published for each release — pick one:
 
-1. Open Explorer and go to `%AppData%\obs-studio\plugins\` (create the
-   `plugins` folder if it does not exist).
-2. Copy the whole `obs-ptz-tracking` folder from the zip into it, so you end up
-   with:
+### A) `…-windows-x64-obs-root.zip` — drop into the OBS folder (like most plugins)
+
+Its top level is `obs-plugins\` + `data\`, matching the OBS install tree:
+
+1. Extract the zip **into** `C:\Program Files\obs-studio\` (merge/replace when
+   asked). You end up with:
+   ```
+   C:\Program Files\obs-studio\obs-plugins\64bit\obs-ptz-tracking.dll
+   C:\Program Files\obs-studio\data\obs-plugins\obs-ptz-tracking\locale\...
+   ```
+2. Fully quit and reopen OBS → **Docks → PTZ Tracking**.
+
+(Writing into `Program Files` may prompt for admin once.)
+
+### B) `…-windows-x64.zip` — per-user, no admin
+
+Its top level is `obs-ptz-tracking\bin\64bit\` + `…\data\`:
+
+1. Copy the whole `obs-ptz-tracking` folder into `%AppData%\obs-studio\plugins\`
+   (create `plugins` if missing), giving:
    ```
    %AppData%\obs-studio\plugins\obs-ptz-tracking\bin\64bit\obs-ptz-tracking.dll
    %AppData%\obs-studio\plugins\obs-ptz-tracking\data\locale\...
    ```
-3. Fully quit and reopen OBS, then enable the dock from **Docks → PTZ Tracking**.
+2. Fully quit and reopen OBS → **Docks → PTZ Tracking**.
 
-> Do **not** extract into `C:\Program Files\obs-studio\`: that tree uses a
-> different layout (`obs-plugins\64bit\` + `data\obs-plugins\`), and the zip's
-> `bin\64bit\` structure will not be found there.
+> The two layouts are not interchangeable: the OBS-root zip must go in
+> `Program Files\obs-studio\`, the per-user zip in `%AppData%\...\plugins\`.
 
 ## Configuring cameras
 

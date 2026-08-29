@@ -77,16 +77,10 @@ void registerHotkeys()
 	}
 }
 
-} // namespace
-
-bool obs_module_load(void)
+void createDock()
 {
-	// Needs the Qt main window to exist. Modules load after it is created.
-	void *mainWindow = obs_frontend_get_main_window();
-	if (!mainWindow) {
-		obs_log(LOG_WARNING, "no frontend main window; dock not added");
-		return true;
-	}
+	if (g_dock)
+		return;
 
 	g_dock = new TrackingDock();
 	g_dock->setObjectName("ptzTrackingDock");
@@ -95,17 +89,36 @@ bool obs_module_load(void)
 		obs_log(LOG_WARNING, "failed to add PTZ Tracking dock");
 		delete g_dock;
 		g_dock = nullptr;
-		return true;
+		return;
 	}
 
 	registerHotkeys();
+	obs_log(LOG_INFO, "PTZ Tracking dock added");
+}
 
+void onFrontendEvent(enum obs_frontend_event event, void *)
+{
+	// Build the dock only once the frontend has fully loaded. Doing it during
+	// obs_module_load ran before the module locale was ready, so the dock title
+	// (and any obs_module_text lookup) came back as the raw key, e.g.
+	// "Dock.Title". By FINISHED_LOADING the locale and main window are ready.
+	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING)
+		createDock();
+}
+
+} // namespace
+
+bool obs_module_load(void)
+{
+	obs_frontend_add_event_callback(onFrontendEvent, nullptr);
 	obs_log(LOG_INFO, "PTZ Tracking loaded (version %s)", PLUGIN_VERSION);
 	return true;
 }
 
 void obs_module_unload(void)
 {
+	obs_frontend_remove_event_callback(onFrontendEvent, nullptr);
+
 	for (obs_hotkey_id id : g_hotkeys)
 		obs_hotkey_unregister(id);
 	g_hotkeys.clear();
