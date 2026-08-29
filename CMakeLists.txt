@@ -33,10 +33,19 @@ if(ENABLE_QT)
   # target-based), leaving <QString>/<QObject>/<QWidget> unresolved. Derive the
   # Qt include root from Qt6_DIR (.../lib/cmake/Qt6) and add the module dirs.
   get_filename_component(_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
-  message(STATUS "PTZTRACK Qt6_DIR=${Qt6_DIR}")
-  message(STATUS "PTZTRACK _qt_root=${_qt_root}")
   get_target_property(_qt_core_inc Qt6::Core INTERFACE_INCLUDE_DIRECTORIES)
-  message(STATUS "PTZTRACK Qt6::Core includes=${_qt_core_inc}")
+  set(_probe1 "${_qt_root}/include/QtCore/qstring.h")
+  set(_probe2 "${_qt_root}/include/QtCore/QtCore")
+  if(EXISTS "${_probe1}")
+    set(_diag_found "YES at ${_qt_root}/include")
+  else()
+    set(_diag_found "NO")
+  endif()
+  message(
+    FATAL_ERROR
+    "PTZTRACK DIAG | Qt6_DIR=${Qt6_DIR} | _qt_root=${_qt_root} | "
+    "qstring.h found=${_diag_found} | Qt6::Core.INTERFACE_INCLUDE_DIRECTORIES=${_qt_core_inc}"
+  )
   target_include_directories(
     ${CMAKE_PROJECT_NAME} SYSTEM PRIVATE
     "${_qt_root}/include"
