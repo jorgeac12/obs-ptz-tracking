@@ -49,6 +49,8 @@ private:
 	void buildUi();
 	void setControlsEnabled(bool enabled);
 	void applyCompactLayout(int width);
+	bool commitableRelease(QSlider *slider);
+	void revertIfUncommitable(QSlider *slider);
 
 	// Below this inner width the form puts labels above their fields.
 	static constexpr int kCompactWidth = 300;

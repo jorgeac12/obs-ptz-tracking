@@ -194,6 +194,9 @@ void CameraPanel::buildUi()
 		if (m_syncing)
 			return;
 		Figure f = (Figure)id;
+		// Re-clicking the active size (to check it) must not resend it.
+		if (m_camera->state().valid && f == m_camera->state().figure)
+			return;
 		m_figureSlider->setVisible(f == Figure::Custom);
 		m_camera->setFigure(f, m_figureSlider->value());
 	});
@@ -208,8 +211,13 @@ void CameraPanel::buildUi()
 	connect(m_figureSlider, &QSlider::sliderReleased, this, [this]() {
 		if (m_syncing)
 			return;
+		const TrackingState &st = m_camera->state();
+		if (!commitableRelease(m_figureSlider) ||
+		    (st.valid && st.figure == Figure::Custom && m_figureSlider->value() == st.figureThresh))
+			return;
 		m_camera->setFigure(Figure::Custom, m_figureSlider->value());
 	});
+	connect(m_figureSlider, &QSlider::valueChanged, this, [this](int) { revertIfUncommitable(m_figureSlider); });
 
 	figLayout->addWidget(m_figureSlider);
 	// --- auto zoom / auto tilt ---
@@ -253,6 +261,8 @@ void CameraPanel::buildUi()
 	connect(m_positionGroup, &QButtonGroup::idClicked, this, [this](int id) {
 		if (m_syncing)
 			return;
+		if (m_camera->state().valid && (Position)id == m_camera->state().position)
+			return; // already active: do not resend
 		m_camera->setPosition((Position)id);
 	});
 	m_form->addRow(T("Position"), posRow);
@@ -275,8 +285,13 @@ void CameraPanel::buildUi()
 	connect(m_retentionSlider, &QSlider::sliderReleased, this, [this]() {
 		if (m_syncing)
 			return;
+		const TrackingState &st = m_camera->state();
+		if (!commitableRelease(m_retentionSlider) || (st.valid && m_retentionSlider->value() == st.retention))
+			return;
 		m_camera->setRetention(m_retentionSlider->value());
 	});
+	connect(m_retentionSlider, &QSlider::valueChanged, this,
+		[this](int) { revertIfUncommitable(m_retentionSlider); });
 
 	retRow->addWidget(m_retentionSlider, 1);
 	retRow->addWidget(m_retentionValue);
@@ -349,6 +364,28 @@ void CameraPanel::applyCompactLayout(int width)
 		row->setColumns(row->columnsFor(fieldWidth));
 }
 
+bool CameraPanel::commitableRelease(QSlider *slider)
+{
+	// Qt also emits sliderReleased when a slider is disabled mid-drag (another
+	// command or a hotkey made the camera busy, or it went offline). That is
+	// not the operator letting go: send nothing and show the confirmed value.
+	if (!slider->isEnabled()) {
+		QTimer::singleShot(0, this, &CameraPanel::syncFromState);
+		return false;
+	}
+	return true;
+}
+
+void CameraPanel::revertIfUncommitable(QSlider *slider)
+{
+	// A value change outside a drag can never be committed (groove clicks are
+	// inert, wheel and keys are blocked; e.g. a drag that lost its press when
+	// the slider was disabled and re-enabled). Snap back to the camera's value.
+	if (m_syncing || slider->isSliderDown())
+		return;
+	QTimer::singleShot(0, this, &CameraPanel::syncFromState);
+}
+
 void CameraPanel::syncFromState()
 {
 	const TrackingState &s = m_camera->state();
@@ -376,7 +413,8 @@ void CameraPanel::syncFromState()
 	m_figureSlider->setVisible(s.figure == Figure::Custom);
 	{
 		QSignalBlocker fs(m_figureSlider);
-		m_figureSlider->setValue(s.figureThresh);
+		if (!m_figureSlider->isSliderDown()) // never yank a handle mid-drag
+			m_figureSlider->setValue(s.figureThresh);
 	}
 
 	// auto zoom/tilt
@@ -390,8 +428,10 @@ void CameraPanel::syncFromState()
 	}
 
 	// retention
-	m_retentionSlider->setValue(s.retention);
-	m_retentionValue->setText(QStringLiteral("%1s").arg(s.retention));
+	if (!m_retentionSlider->isSliderDown()) {
+		m_retentionSlider->setValue(s.retention);
+		m_retentionValue->setText(QStringLiteral("%1s").arg(s.retention));
+	}
 
 	m_syncing = false;
 }
@@ -399,6 +439,7 @@ void CameraPanel::syncFromState()
 void CameraPanel::syncOnline(bool online)
 {
 	m_statusDot->setStyleSheet(online ? "color:#2e7d32;" : "color:#9e9e9e;");
+	m_statusDot->setToolTip(T("Camera.Status")); // clears a failure tooltip
 	m_nameLabel->setText(online ? m_camera->config().name : m_camera->config().name + "  " + T("Offline"));
 	// Never re-enable mid-command (e.g. from the failure flash timer).
 	setControlsEnabled(online && !m_camera->busy());
@@ -420,6 +461,9 @@ void CameraPanel::onCommandFinished(bool ok)
 	// status dot red with a tooltip; the next poll restores it via syncOnline.
 	m_statusDot->setStyleSheet("color:#c62828;");
 	m_statusDot->setToolTip(T("Command.Failed"));
+	// Controls changed optimistically on click: put them back to what the
+	// camera last confirmed, so a rejected value is not left on screen.
+	syncFromState();
 	QTimer::singleShot(1500, this, [this]() { syncOnline(m_camera->online()); });
 }
 
