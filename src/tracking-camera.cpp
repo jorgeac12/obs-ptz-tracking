@@ -9,6 +9,9 @@ the Free Software Foundation; either version 2 of the License, or
 */
 
 #include "tracking-camera.hpp"
+#include "plugin-support.h"
+
+#include <obs-module.h>
 
 using namespace ptztrack;
 
@@ -47,12 +50,20 @@ void TrackingCamera::refresh()
 void TrackingCamera::refreshThen(std::function<void(bool ok)> done)
 {
 	m_client->readTracking([this, done](bool ok, QMap<QString, QString> values) {
+		ptztrack::TrackingState st;
+		if (ok) {
+			st = TrackingState::fromMap(values);
+			// A 200 with nothing parseable (e.g. while the camera boots) is
+			// not a reading: keep the last confirmed state, count a failure.
+			ok = st.valid;
+		}
 		if (!ok) {
 			if (++m_failCount >= kMaxFailBeforeOffline)
 				setOnline(false);
 		} else {
 			m_failCount = 0;
-			m_state = TrackingState::fromMap(values);
+			m_readOkCount++;
+			m_state = st;
 			setOnline(true);
 			emit stateChanged();
 		}
@@ -63,17 +74,24 @@ void TrackingCamera::refreshThen(std::function<void(bool ok)> done)
 
 void TrackingCamera::confirmThenEndInflight()
 {
+	confirmSince(m_readOkCount);
+}
+
+void TrackingCamera::confirmSince(quint64 okCountAtWrite)
+{
 	// After a successful write, only release the controls once a read has
 	// confirmed the new state. A failed read leaves m_state stale (e.g. track
 	// still OFF while the camera is ON), and a click then would be compared
 	// against it and could re-send the toggle. Retry until a read succeeds or
 	// the camera is declared offline (which disables the controls anyway).
-	refreshThen([this](bool ok) {
-		if (ok || !m_online) {
+	// Any successful read after the write counts, including a poll that landed
+	// in between (otherwise an unlucky ok/timeout rhythm could keep retrying).
+	refreshThen([this, okCountAtWrite](bool) {
+		if (m_readOkCount > okCountAtWrite || !m_online) {
 			endInflight();
 			return;
 		}
-		QTimer::singleShot(kConfirmRetryMs, this, [this]() { confirmThenEndInflight(); });
+		QTimer::singleShot(kConfirmRetryMs, this, [this, okCountAtWrite]() { confirmSince(okCountAtWrite); });
 	});
 }
 
@@ -121,8 +139,18 @@ void TrackingCamera::setTrack(bool on)
 	//   undo the first one): ignore the request;
 	// - with no valid state yet (first read pending or failed) we cannot know
 	//   which way the toggle goes: ignore it rather than toggle blind.
-	if (busy() || !m_state.valid || m_state.track == on)
+	// - offline, m_state is the last value before contact was lost and the
+	//   camera may have changed since (web UI, IR remote, reboot).
+	if (m_state.valid && m_online && m_state.track == on)
+		return; // already in that state
+	if (busy() || !m_online || !m_state.valid) {
+		// Hotkeys bypass the panel's disabled controls; say why nothing happened.
+		obs_log(LOG_INFO, "[%s] track %s ignored: %s", m_cfg.name.toUtf8().constData(), on ? "on" : "off",
+			busy()      ? "a command is in flight"
+			: !m_online ? "camera offline"
+				    : "state not read yet");
 		return;
+	}
 	QMap<QString, QString> keys;
 	keys.insert(key::Track, on ? "1" : "0");
 	applyWrite(keys, /*applyTrack=*/true);
