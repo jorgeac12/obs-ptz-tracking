@@ -10,12 +10,17 @@ the Free Software Foundation; either version 2 of the License, or
 
 #include "camera-panel.hpp"
 #include "tracking-camera.hpp"
+#include "wrap-row.hpp"
 
 #include <obs-module.h>
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QGridLayout>
+#include <QBoxLayout>
+#include <QFormLayout>
+#include <QEvent>
+#include <QResizeEvent>
+#include <QApplication>
 #include <QLabel>
 #include <QPushButton>
 #include <QComboBox>
@@ -27,6 +32,8 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QFont>
 #include <QTimer>
 
+#include <algorithm>
+
 using namespace ptztrack;
 
 static QString T(const char *key)
@@ -34,8 +41,7 @@ static QString T(const char *key)
 	return QString::fromUtf8(obs_module_text(key));
 }
 
-CameraPanel::CameraPanel(TrackingCamera *camera, QWidget *parent)
-	: QWidget(parent), m_camera(camera)
+CameraPanel::CameraPanel(TrackingCamera *camera, QWidget *parent) : QWidget(parent), m_camera(camera)
 {
 	buildUi();
 
@@ -48,25 +54,65 @@ CameraPanel::CameraPanel(TrackingCamera *camera, QWidget *parent)
 	syncFromState();
 }
 
+// Live operation is mouse-only. Controls never take keyboard focus, so:
+//  - disabling a control while a command is in flight cannot make Qt move the
+//    focus to the next camera's panel (which made the scroll area jump there);
+//  - a stray Space/arrow key in the dock can never toggle tracking or nudge a
+//    setting on a live camera.
+static void mouseOnly(QWidget *w)
+{
+	w->setFocusPolicy(Qt::NoFocus);
+}
+
+// Eats wheel events on combos and sliders and lets them reach the scroll area,
+// so scrolling the dock never changes the mode (which would send a command) or
+// moves a slider to a value that is never committed.
+class WheelToParent : public QObject {
+public:
+	using QObject::QObject;
+
+protected:
+	bool eventFilter(QObject *obj, QEvent *event) override
+	{
+		if (event->type() == QEvent::Wheel) {
+			event->ignore();
+			return true;
+		}
+		return QObject::eventFilter(obj, event);
+	}
+};
+
 void CameraPanel::buildUi()
 {
+	auto *wheelGuard = new WheelToParent(this);
+
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(8, 8, 8, 8);
 	root->setSpacing(6);
 
-	// --- header: status dot + name + big track toggle ---
-	auto *header = new QHBoxLayout();
+	// --- header: status dot + name | big track toggle ---
+	// Side by side when there is room, stacked (toggle full width) when narrow.
+	m_header = new QBoxLayout(QBoxLayout::LeftToRight);
+	m_header->setSpacing(6);
+
+	auto *nameRow = new QHBoxLayout();
+	nameRow->setSpacing(4);
 	m_statusDot = new QLabel(QStringLiteral("●"));
 	m_statusDot->setToolTip(T("Camera.Status"));
 	m_nameLabel = new QLabel(m_camera->config().name);
 	QFont nameFont = m_nameLabel->font();
 	nameFont.setBold(true);
 	m_nameLabel->setFont(nameFont);
+	m_nameLabel->setMinimumWidth(0);
+	m_nameLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	nameRow->addWidget(m_statusDot);
+	nameRow->addWidget(m_nameLabel, 1);
 
 	m_trackButton = new QPushButton(T("Track.Off"));
 	m_trackButton->setCheckable(true);
 	m_trackButton->setMinimumHeight(34);
-	m_trackButton->setMinimumWidth(120);
+	m_trackButton->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	mouseOnly(m_trackButton);
 	connect(m_trackButton, &QPushButton::clicked, this, [this]() {
 		if (m_syncing)
 			return;
@@ -82,34 +128,40 @@ void CameraPanel::buildUi()
 		m_camera->setTrack(desired);
 	});
 
-	header->addWidget(m_statusDot);
-	header->addWidget(m_nameLabel);
-	header->addStretch(1);
-	header->addWidget(m_trackButton);
-	root->addLayout(header);
+	m_header->addLayout(nameRow, 1);
+	m_header->addWidget(m_trackButton);
+	root->addLayout(m_header);
 
-	auto *grid = new QGridLayout();
-	grid->setHorizontalSpacing(8);
-	grid->setVerticalSpacing(6);
-	int r = 0;
+	// --- settings form: label beside the field, or above it when narrow ---
+	m_form = new QFormLayout();
+	m_form->setHorizontalSpacing(8);
+	m_form->setVerticalSpacing(6);
+	m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	m_form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+	m_form->setRowWrapPolicy(QFormLayout::DontWrapRows);
 
 	// --- mode ---
-	grid->addWidget(new QLabel(T("Mode")), r, 0);
 	m_modeCombo = new QComboBox();
 	m_modeCombo->addItem(T("Mode.Presenter"), (int)Mode::Presenter);
 	m_modeCombo->addItem(T("Mode.Zone"), (int)Mode::Zone);
 	m_modeCombo->addItem(T("Mode.AutoFrame"), (int)Mode::AutoFrame);
+	m_modeCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	m_modeCombo->setMinimumContentsLength(6);
+	mouseOnly(m_modeCombo);
+	m_modeCombo->installEventFilter(wheelGuard);
 	connect(m_modeCombo, &QComboBox::currentIndexChanged, this, [this](int) {
 		if (m_syncing)
 			return;
 		m_camera->setMode((Mode)m_modeCombo->currentData().toInt());
 	});
-	grid->addWidget(m_modeCombo, r, 1);
-	r++;
+	m_form->addRow(T("Mode"), m_modeCombo);
 
-	// --- figure size ---
-	grid->addWidget(new QLabel(T("Figure")), r, 0);
-	auto *figRow = new QHBoxLayout();
+	// --- figure size (+ threshold slider, shown only for Custom) ---
+	auto *figBox = new QWidget();
+	auto *figLayout = new QVBoxLayout(figBox);
+	figLayout->setContentsMargins(0, 0, 0, 0);
+	figLayout->setSpacing(4);
+	auto *figRow = m_figureRow = new WrapRow();
 	m_figureGroup = new QButtonGroup(this);
 	struct FigDef {
 		Figure f;
@@ -122,6 +174,7 @@ void CameraPanel::buildUi()
 	for (const auto &fd : figs) {
 		auto *b = new QPushButton(T(fd.key));
 		b->setCheckable(true);
+		mouseOnly(b);
 		m_figureGroup->addButton(b, (int)fd.f);
 		figRow->addWidget(b);
 	}
@@ -129,28 +182,28 @@ void CameraPanel::buildUi()
 		if (m_syncing)
 			return;
 		Figure f = (Figure)id;
-		m_figureSlider->setEnabled(f == Figure::Custom);
+		m_figureSlider->setVisible(f == Figure::Custom);
 		m_camera->setFigure(f, m_figureSlider->value());
 	});
-	grid->addLayout(figRow, r, 1);
-	r++;
+	figLayout->addWidget(figRow);
 
-	// custom-figure slider (only enabled for Custom)
 	m_figureSlider = new QSlider(Qt::Horizontal);
 	m_figureSlider->setRange(FigureThreshMin, FigureThreshMax);
-	m_figureSlider->setEnabled(false);
+	m_figureSlider->setVisible(false);
+	mouseOnly(m_figureSlider);
+	m_figureSlider->installEventFilter(wheelGuard);
 	connect(m_figureSlider, &QSlider::sliderReleased, this, [this]() {
 		if (m_syncing)
 			return;
 		m_camera->setFigure(Figure::Custom, m_figureSlider->value());
 	});
-	grid->addWidget(m_figureSlider, r, 1);
-	r++;
-
+	figLayout->addWidget(m_figureSlider);
 	// --- auto zoom / auto tilt ---
-	auto *autoRow = new QHBoxLayout();
+	auto *autoRow = m_autoRow = new WrapRow();
 	m_autoZoom = new QCheckBox(T("AutoZoom"));
 	m_autoTilt = new QCheckBox(T("AutoTilt"));
+	mouseOnly(m_autoZoom);
+	mouseOnly(m_autoTilt);
 	connect(m_autoZoom, &QCheckBox::toggled, this, [this](bool on) {
 		if (m_syncing)
 			return;
@@ -163,13 +216,11 @@ void CameraPanel::buildUi()
 	});
 	autoRow->addWidget(m_autoZoom);
 	autoRow->addWidget(m_autoTilt);
-	autoRow->addStretch(1);
-	grid->addLayout(autoRow, r, 1);
-	r++;
+	figLayout->addWidget(autoRow); // field column, aligned with the buttons
+	m_form->addRow(T("Figure"), figBox);
 
 	// --- character position ---
-	grid->addWidget(new QLabel(T("Position")), r, 0);
-	auto *posRow = new QHBoxLayout();
+	auto *posRow = m_positionRow = new WrapRow();
 	m_positionGroup = new QButtonGroup(this);
 	struct PosDef {
 		Position p;
@@ -181,6 +232,7 @@ void CameraPanel::buildUi()
 	for (const auto &pd : poss) {
 		auto *b = new QPushButton(T(pd.key));
 		b->setCheckable(true);
+		mouseOnly(b);
 		m_positionGroup->addButton(b, (int)pd.p);
 		posRow->addWidget(b);
 	}
@@ -189,30 +241,74 @@ void CameraPanel::buildUi()
 			return;
 		m_camera->setPosition((Position)id);
 	});
-	grid->addLayout(posRow, r, 1);
-	r++;
+	m_form->addRow(T("Position"), posRow);
 
 	// --- target retention time ---
-	grid->addWidget(new QLabel(T("Retention")), r, 0);
-	auto *retRow = new QHBoxLayout();
+	auto *retBox = new QWidget();
+	auto *retRow = new QHBoxLayout(retBox);
+	retRow->setContentsMargins(0, 0, 0, 0);
 	m_retentionSlider = new QSlider(Qt::Horizontal);
 	m_retentionSlider->setRange(RetentionMin, RetentionMax);
+	m_retentionSlider->setMinimumWidth(40);
+	mouseOnly(m_retentionSlider);
+	m_retentionSlider->installEventFilter(wheelGuard);
 	m_retentionValue = new QLabel();
-	m_retentionValue->setMinimumWidth(36);
-	connect(m_retentionSlider, &QSlider::valueChanged, this, [this](int v) {
-		m_retentionValue->setText(QStringLiteral("%1s").arg(v));
-	});
+	m_retentionValue->setMinimumWidth(32);
+	m_retentionValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	connect(m_retentionSlider, &QSlider::valueChanged, this,
+		[this](int v) { m_retentionValue->setText(QStringLiteral("%1s").arg(v)); });
 	connect(m_retentionSlider, &QSlider::sliderReleased, this, [this]() {
 		if (m_syncing)
 			return;
 		m_camera->setRetention(m_retentionSlider->value());
 	});
-	retRow->addWidget(m_retentionSlider);
+	retRow->addWidget(m_retentionSlider, 1);
 	retRow->addWidget(m_retentionValue);
-	grid->addLayout(retRow, r, 1);
-	r++;
+	m_form->addRow(T("Retention"), retBox);
 
-	root->addLayout(grid);
+	root->addLayout(m_form);
+}
+
+void CameraPanel::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	applyCompactLayout(event->size().width());
+}
+
+void CameraPanel::applyCompactLayout(int width)
+{
+	// Header: stack the track toggle under the name when both do not fit on one
+	// line. The thresholds depend only on size hints (not on the current
+	// direction), so switching cannot oscillate.
+	const QMargins m = layout()->contentsMargins();
+	const int inner = width - m.left() - m.right();
+	const int headerNeed = m_statusDot->sizeHint().width() + 4 +
+			       m_nameLabel->fontMetrics().horizontalAdvance(m_nameLabel->text()) + m_header->spacing() +
+			       m_trackButton->sizeHint().width();
+	const auto dir = inner < headerNeed ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+	if (m_header->direction() != dir)
+		m_header->setDirection(dir);
+
+	// Form: put each label above its field when the side-by-side form would
+	// leave the field column too narrow for two buttons per row.
+	const auto wrap = inner < kCompactWidth ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows;
+	if (m_form->rowWrapPolicy() != wrap)
+		m_form->setRowWrapPolicy(wrap);
+
+	// Button rows: pick their column count from the field width we will give
+	// them (all of it when labels sit above, the rest after the label column
+	// otherwise). Depends only on our own width, so it converges in one pass.
+	int fieldWidth = inner;
+	if (wrap == QFormLayout::DontWrapRows) {
+		int labelWidth = 0;
+		for (QWidget *field : {(QWidget *)m_modeCombo, m_figureRow->parentWidget(), (QWidget *)m_positionRow,
+				       m_retentionSlider->parentWidget()})
+			if (QWidget *label = m_form->labelForField(field))
+				labelWidth = std::max(labelWidth, label->sizeHint().width());
+		fieldWidth = inner - labelWidth - m_form->horizontalSpacing();
+	}
+	for (WrapRow *row : {m_figureRow, m_autoRow, m_positionRow})
+		row->setColumns(row->columnsFor(fieldWidth));
 }
 
 void CameraPanel::syncFromState()
@@ -222,15 +318,12 @@ void CameraPanel::syncFromState()
 		return;
 
 	m_syncing = true;
-	QSignalBlocker b1(m_trackButton), b2(m_modeCombo), b3(m_autoZoom), b4(m_autoTilt),
-		b5(m_retentionSlider);
+	QSignalBlocker b1(m_trackButton), b2(m_modeCombo), b3(m_autoZoom), b4(m_autoTilt), b5(m_retentionSlider);
 
 	// track button
 	m_trackButton->setChecked(s.track);
 	m_trackButton->setText(s.track ? T("Track.On") : T("Track.Off"));
-	m_trackButton->setStyleSheet(
-		s.track ? "QPushButton{background:#2e7d32;color:white;font-weight:bold;}"
-			: "");
+	m_trackButton->setStyleSheet(s.track ? "QPushButton{background:#2e7d32;color:white;font-weight:bold;}" : "");
 
 	// mode
 	int mi = m_modeCombo->findData((int)s.mode);
@@ -242,7 +335,7 @@ void CameraPanel::syncFromState()
 		QSignalBlocker fb1(fb);
 		fb->setChecked(true);
 	}
-	m_figureSlider->setEnabled(s.figure == Figure::Custom);
+	m_figureSlider->setVisible(s.figure == Figure::Custom);
 	{
 		QSignalBlocker fs(m_figureSlider);
 		m_figureSlider->setValue(s.figureThresh);
@@ -268,8 +361,8 @@ void CameraPanel::syncFromState()
 void CameraPanel::syncOnline(bool online)
 {
 	m_statusDot->setStyleSheet(online ? "color:#2e7d32;" : "color:#9e9e9e;");
-	m_nameLabel->setText(online ? m_camera->config().name
-				    : m_camera->config().name + "  " + T("Offline"));
+	m_nameLabel->setText(online ? m_camera->config().name : m_camera->config().name + "  " + T("Offline"));
+	applyCompactLayout(width()); // the name width just changed
 	setControlsEnabled(online);
 }
 
@@ -294,11 +387,20 @@ void CameraPanel::onCommandFinished(bool ok)
 
 void CameraPanel::setControlsEnabled(bool enabled)
 {
+	// Safety net for the scroll jump: if something inside this panel still
+	// holds keyboard focus, park it on the panel itself before disabling the
+	// controls. Otherwise Qt hands focus to the next enabled widget (the other
+	// camera) and the dock's scroll area scrolls to it.
+	if (!enabled) {
+		QWidget *fw = QApplication::focusWidget();
+		if (fw && fw != this && isAncestorOf(fw))
+			setFocus(Qt::OtherFocusReason);
+	}
 	m_trackButton->setEnabled(enabled);
 	m_modeCombo->setEnabled(enabled);
 	for (auto *b : m_figureGroup->buttons())
 		b->setEnabled(enabled);
-	m_figureSlider->setEnabled(enabled && m_camera->state().figure == Figure::Custom);
+	m_figureSlider->setEnabled(enabled);
 	m_autoZoom->setEnabled(enabled);
 	m_autoTilt->setEnabled(enabled);
 	for (auto *b : m_positionGroup->buttons())

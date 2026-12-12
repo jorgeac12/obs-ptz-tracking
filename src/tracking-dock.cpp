@@ -25,6 +25,8 @@ TrackingDock::TrackingDock(QWidget *parent) : QWidget(parent)
 	auto *scroll = new QScrollArea(this);
 	scroll->setWidgetResizable(true);
 	scroll->setFrameShape(QFrame::NoFrame);
+	// Panels wrap to the dock width instead of scrolling sideways.
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
 	auto *content = new QWidget(scroll);
 	auto *layout = new QVBoxLayout(content);
