@@ -141,7 +141,7 @@ void TrackingCamera::setTrack(bool on)
 	//   which way the toggle goes: ignore it rather than toggle blind.
 	// - offline, m_state is the last value before contact was lost and the
 	//   camera may have changed since (web UI, IR remote, reboot).
-	if (m_state.valid && m_online && m_state.track == on)
+	if (!busy() && m_online && m_state.valid && m_state.track == on)
 		return; // already in that state
 	if (busy() || !m_online || !m_state.valid) {
 		// Hotkeys bypass the panel's disabled controls; say why nothing happened.
