@@ -57,7 +57,8 @@ signals:
 
 private:
 	void applyWrite(const QMap<QString, QString> &keys, bool applyTrack);
-	void refreshThen(std::function<void()> done);
+	void refreshThen(std::function<void(bool ok)> done);
+	void confirmThenEndInflight();
 	void beginInflight();
 	void endInflight();
 	void setOnline(bool online);
@@ -71,4 +72,5 @@ private:
 	int m_inflight = 0;
 
 	static constexpr int kMaxFailBeforeOffline = 2;
+	static constexpr int kConfirmRetryMs = 500;
 };

@@ -41,10 +41,10 @@ void TrackingCamera::setOnline(bool online)
 
 void TrackingCamera::refresh()
 {
-	refreshThen({});
+	refreshThen(nullptr);
 }
 
-void TrackingCamera::refreshThen(std::function<void()> done)
+void TrackingCamera::refreshThen(std::function<void(bool ok)> done)
 {
 	m_client->readTracking([this, done](bool ok, QMap<QString, QString> values) {
 		if (!ok) {
@@ -57,7 +57,23 @@ void TrackingCamera::refreshThen(std::function<void()> done)
 			emit stateChanged();
 		}
 		if (done)
-			done();
+			done(ok);
+	});
+}
+
+void TrackingCamera::confirmThenEndInflight()
+{
+	// After a successful write, only release the controls once a read has
+	// confirmed the new state. A failed read leaves m_state stale (e.g. track
+	// still OFF while the camera is ON), and a click then would be compared
+	// against it and could re-send the toggle. Retry until a read succeeds or
+	// the camera is declared offline (which disables the controls anyway).
+	refreshThen([this](bool ok) {
+		if (ok || !m_online) {
+			endInflight();
+			return;
+		}
+		QTimer::singleShot(kConfirmRetryMs, this, [this]() { confirmThenEndInflight(); });
 	});
 }
 
@@ -92,15 +108,20 @@ void TrackingCamera::applyWrite(const QMap<QString, QString> &keys, bool applyTr
 		// controls were enabled again but m_state still held the pre-command
 		// value, so a quick second click was compared against stale state (a
 		// correction could be dropped, or a track toggle re-sent).
-		refreshThen([this]() { endInflight(); });
+		confirmThenEndInflight();
 	});
 }
 
 void TrackingCamera::setTrack(bool on)
 {
 	// Guard: the toggle VISCA is identical for on and off, so only send it
-	// when the state actually changes. Compare against the last known state.
-	if (m_state.valid && m_state.track == on)
+	// when the state actually changes, compared against a CONFIRMED state:
+	// - while a command is in flight m_state predates it (a second press of a
+	//   hotkey, or Toggle after a panel click, would send the toggle again and
+	//   undo the first one): ignore the request;
+	// - with no valid state yet (first read pending or failed) we cannot know
+	//   which way the toggle goes: ignore it rather than toggle blind.
+	if (busy() || !m_state.valid || m_state.track == on)
 		return;
 	QMap<QString, QString> keys;
 	keys.insert(key::Track, on ? "1" : "0");
