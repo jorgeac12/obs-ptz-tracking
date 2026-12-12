@@ -197,6 +197,14 @@ void CameraPanel::buildUi()
 			return;
 		m_camera->setFigure(Figure::Custom, m_figureSlider->value());
 	});
+	// A click on the groove (page step) changes the value without a drag, so
+	// sliderReleased never fires: commit it too, or the panel would show a
+	// value the camera never received. Drags commit once, on release.
+	connect(m_figureSlider, &QSlider::valueChanged, this, [this](int v) {
+		if (m_syncing || m_figureSlider->isSliderDown())
+			return;
+		m_camera->setFigure(Figure::Custom, v);
+	});
 	figLayout->addWidget(m_figureSlider);
 	// --- auto zoom / auto tilt ---
 	auto *autoRow = m_autoRow = new WrapRow();
@@ -262,6 +270,11 @@ void CameraPanel::buildUi()
 			return;
 		m_camera->setRetention(m_retentionSlider->value());
 	});
+	connect(m_retentionSlider, &QSlider::valueChanged, this, [this](int v) {
+		if (m_syncing || m_retentionSlider->isSliderDown())
+			return; // see the figure slider: commit groove clicks too
+		m_camera->setRetention(v);
+	});
 	retRow->addWidget(m_retentionSlider, 1);
 	retRow->addWidget(m_retentionValue);
 	m_form->addRow(T("Retention"), retBox);
@@ -275,6 +288,14 @@ void CameraPanel::resizeEvent(QResizeEvent *event)
 	applyCompactLayout(event->size().width());
 }
 
+void CameraPanel::changeEvent(QEvent *event)
+{
+	QWidget::changeEvent(event);
+	// OBS theme or font changes alter button widths without resizing the dock.
+	if (event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange)
+		applyCompactLayout(width());
+}
+
 void CameraPanel::applyCompactLayout(int width)
 {
 	// Header: stack the track toggle under the name when both do not fit on one
@@ -282,8 +303,12 @@ void CameraPanel::applyCompactLayout(int width)
 	// direction), so switching cannot oscillate.
 	const QMargins m = layout()->contentsMargins();
 	const int inner = width - m.left() - m.right();
+	// Measure the longest text the name can show ("name  (offline)") so a camera
+	// dropping offline and back never flips the header and shifts the other
+	// camera's panel under the operator's mouse.
+	const QString longestName = m_camera->config().name + "  " + T("Offline");
 	const int headerNeed = m_statusDot->sizeHint().width() + 4 +
-			       m_nameLabel->fontMetrics().horizontalAdvance(m_nameLabel->text()) + m_header->spacing() +
+			       m_nameLabel->fontMetrics().horizontalAdvance(longestName) + m_header->spacing() +
 			       m_trackButton->sizeHint().width();
 	const auto dir = inner < headerNeed ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
 	if (m_header->direction() != dir)
@@ -362,8 +387,8 @@ void CameraPanel::syncOnline(bool online)
 {
 	m_statusDot->setStyleSheet(online ? "color:#2e7d32;" : "color:#9e9e9e;");
 	m_nameLabel->setText(online ? m_camera->config().name : m_camera->config().name + "  " + T("Offline"));
-	applyCompactLayout(width()); // the name width just changed
-	setControlsEnabled(online);
+	// Never re-enable mid-command (e.g. from the failure flash timer).
+	setControlsEnabled(online && !m_camera->busy());
 }
 
 void CameraPanel::syncBusy(bool busy)
