@@ -41,16 +41,23 @@ void TrackingCamera::setOnline(bool online)
 
 void TrackingCamera::refresh()
 {
-	m_client->readTracking([this](bool ok, QMap<QString, QString> values) {
+	refreshThen({});
+}
+
+void TrackingCamera::refreshThen(std::function<void()> done)
+{
+	m_client->readTracking([this, done](bool ok, QMap<QString, QString> values) {
 		if (!ok) {
 			if (++m_failCount >= kMaxFailBeforeOffline)
 				setOnline(false);
-			return;
+		} else {
+			m_failCount = 0;
+			m_state = TrackingState::fromMap(values);
+			setOnline(true);
+			emit stateChanged();
 		}
-		m_failCount = 0;
-		m_state = TrackingState::fromMap(values);
-		setOnline(true);
-		emit stateChanged();
+		if (done)
+			done();
 	});
 }
 
@@ -72,14 +79,20 @@ void TrackingCamera::applyWrite(const QMap<QString, QString> &keys, bool applyTr
 {
 	beginInflight();
 	m_client->writeTracking(keys, applyTrack, [this](bool ok) {
-		endInflight();
 		emit commandFinished(ok);
 		// Reconcile the UI with the camera's real state after a successful
 		// write. On failure we deliberately do NOT refresh: the last known
 		// state is still the truth, so the UI keeps showing what the camera
 		// actually is rather than the change the user attempted.
-		if (ok)
-			refresh();
+		if (!ok) {
+			endInflight();
+			return;
+		}
+		// Stay busy until that read lands. Ending here left a window where the
+		// controls were enabled again but m_state still held the pre-command
+		// value, so a quick second click was compared against stale state (a
+		// correction could be dropped, or a track toggle re-sent).
+		refreshThen([this]() { endInflight(); });
 	});
 }
 
