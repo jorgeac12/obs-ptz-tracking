@@ -30,6 +30,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QFrame>
 #include <QSignalBlocker>
 #include <QFont>
+#include <QFontMetrics>
 #include <QTimer>
 
 #include <algorithm>
@@ -62,6 +63,17 @@ CameraPanel::CameraPanel(TrackingCamera *camera, QWidget *parent) : QWidget(pare
 static void mouseOnly(QWidget *w)
 {
 	w->setFocusPolicy(Qt::NoFocus);
+}
+
+// Sliders commit only on release of a drag. A click on the groove (page step)
+// would change the value without a drag, so the panel would show a value the
+// camera never got; committing it instead is worse, because Qt keeps
+// auto-repeating the step (the slider gets disabled mid-click and never sees
+// the release) and that would fire a burst of commands. A zero page step makes
+// groove clicks inert: drag the handle to change the value.
+static void noGrooveStep(QSlider *s)
+{
+	s->setPageStep(0);
 }
 
 // Eats wheel events on combos and sliders and lets them reach the scroll area,
@@ -189,6 +201,7 @@ void CameraPanel::buildUi()
 
 	m_figureSlider = new QSlider(Qt::Horizontal);
 	m_figureSlider->setRange(FigureThreshMin, FigureThreshMax);
+	noGrooveStep(m_figureSlider);
 	m_figureSlider->setVisible(false);
 	mouseOnly(m_figureSlider);
 	m_figureSlider->installEventFilter(wheelGuard);
@@ -197,14 +210,7 @@ void CameraPanel::buildUi()
 			return;
 		m_camera->setFigure(Figure::Custom, m_figureSlider->value());
 	});
-	// A click on the groove (page step) changes the value without a drag, so
-	// sliderReleased never fires: commit it too, or the panel would show a
-	// value the camera never received. Drags commit once, on release.
-	connect(m_figureSlider, &QSlider::valueChanged, this, [this](int v) {
-		if (m_syncing || m_figureSlider->isSliderDown())
-			return;
-		m_camera->setFigure(Figure::Custom, v);
-	});
+
 	figLayout->addWidget(m_figureSlider);
 	// --- auto zoom / auto tilt ---
 	auto *autoRow = m_autoRow = new WrapRow();
@@ -257,6 +263,7 @@ void CameraPanel::buildUi()
 	retRow->setContentsMargins(0, 0, 0, 0);
 	m_retentionSlider = new QSlider(Qt::Horizontal);
 	m_retentionSlider->setRange(RetentionMin, RetentionMax);
+	noGrooveStep(m_retentionSlider);
 	m_retentionSlider->setMinimumWidth(40);
 	mouseOnly(m_retentionSlider);
 	m_retentionSlider->installEventFilter(wheelGuard);
@@ -270,11 +277,7 @@ void CameraPanel::buildUi()
 			return;
 		m_camera->setRetention(m_retentionSlider->value());
 	});
-	connect(m_retentionSlider, &QSlider::valueChanged, this, [this](int v) {
-		if (m_syncing || m_retentionSlider->isSliderDown())
-			return; // see the figure slider: commit groove clicks too
-		m_camera->setRetention(v);
-	});
+
 	retRow->addWidget(m_retentionSlider, 1);
 	retRow->addWidget(m_retentionValue);
 	m_form->addRow(T("Retention"), retBox);
@@ -292,8 +295,9 @@ void CameraPanel::changeEvent(QEvent *event)
 {
 	QWidget::changeEvent(event);
 	// OBS theme or font changes alter button widths without resizing the dock.
+	// Deferred: children may be repolished after the panel gets the event.
 	if (event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange)
-		applyCompactLayout(width());
+		QTimer::singleShot(0, this, [this]() { applyCompactLayout(width()); });
 }
 
 void CameraPanel::applyCompactLayout(int width)
@@ -307,9 +311,18 @@ void CameraPanel::applyCompactLayout(int width)
 	// dropping offline and back never flips the header and shifts the other
 	// camera's panel under the operator's mouse.
 	const QString longestName = m_camera->config().name + "  " + T("Offline");
+	// Same for the toggle: size it for its widest look (bold, longest label),
+	// whatever the tracking state is right now.
+	QFont bold = m_trackButton->font();
+	bold.setBold(true);
+	const QFontMetrics bfm(bold);
+	const int padding = m_trackButton->sizeHint().width() -
+			    m_trackButton->fontMetrics().horizontalAdvance(m_trackButton->text());
+	const int trackNeed =
+		padding + std::max(bfm.horizontalAdvance(T("Track.On")), bfm.horizontalAdvance(T("Track.Off")));
 	const int headerNeed = m_statusDot->sizeHint().width() + 4 +
 			       m_nameLabel->fontMetrics().horizontalAdvance(longestName) + m_header->spacing() +
-			       m_trackButton->sizeHint().width();
+			       std::max(trackNeed, m_trackButton->sizeHint().width());
 	const auto dir = inner < headerNeed ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
 	if (m_header->direction() != dir)
 		m_header->setDirection(dir);
