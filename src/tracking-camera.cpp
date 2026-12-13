@@ -9,6 +9,9 @@ the Free Software Foundation; either version 2 of the License, or
 */
 
 #include "tracking-camera.hpp"
+#include "plugin-support.h"
+
+#include <obs-module.h>
 
 using namespace ptztrack;
 
@@ -41,16 +44,54 @@ void TrackingCamera::setOnline(bool online)
 
 void TrackingCamera::refresh()
 {
-	m_client->readTracking([this](bool ok, QMap<QString, QString> values) {
+	refreshThen(nullptr);
+}
+
+void TrackingCamera::refreshThen(std::function<void(bool ok)> done)
+{
+	m_client->readTracking([this, done](bool ok, QMap<QString, QString> values) {
+		ptztrack::TrackingState st;
+		if (ok) {
+			st = TrackingState::fromMap(values);
+			// A 200 with nothing parseable (e.g. while the camera boots) is
+			// not a reading: keep the last confirmed state, count a failure.
+			ok = st.valid;
+		}
 		if (!ok) {
 			if (++m_failCount >= kMaxFailBeforeOffline)
 				setOnline(false);
+		} else {
+			m_failCount = 0;
+			m_readOkCount++;
+			m_state = st;
+			setOnline(true);
+			emit stateChanged();
+		}
+		if (done)
+			done(ok);
+	});
+}
+
+void TrackingCamera::confirmThenEndInflight()
+{
+	confirmSince(m_readOkCount);
+}
+
+void TrackingCamera::confirmSince(quint64 okCountAtWrite)
+{
+	// After a successful write, only release the controls once a read has
+	// confirmed the new state. A failed read leaves m_state stale (e.g. track
+	// still OFF while the camera is ON), and a click then would be compared
+	// against it and could re-send the toggle. Retry until a read succeeds or
+	// the camera is declared offline (which disables the controls anyway).
+	// Any successful read after the write counts, including a poll that landed
+	// in between (otherwise an unlucky ok/timeout rhythm could keep retrying).
+	refreshThen([this, okCountAtWrite](bool) {
+		if (m_readOkCount > okCountAtWrite || !m_online) {
+			endInflight();
 			return;
 		}
-		m_failCount = 0;
-		m_state = TrackingState::fromMap(values);
-		setOnline(true);
-		emit stateChanged();
+		QTimer::singleShot(kConfirmRetryMs, this, [this, okCountAtWrite]() { confirmSince(okCountAtWrite); });
 	});
 }
 
@@ -72,23 +113,44 @@ void TrackingCamera::applyWrite(const QMap<QString, QString> &keys, bool applyTr
 {
 	beginInflight();
 	m_client->writeTracking(keys, applyTrack, [this](bool ok) {
-		endInflight();
 		emit commandFinished(ok);
 		// Reconcile the UI with the camera's real state after a successful
 		// write. On failure we deliberately do NOT refresh: the last known
 		// state is still the truth, so the UI keeps showing what the camera
 		// actually is rather than the change the user attempted.
-		if (ok)
-			refresh();
+		if (!ok) {
+			endInflight();
+			return;
+		}
+		// Stay busy until that read lands. Ending here left a window where the
+		// controls were enabled again but m_state still held the pre-command
+		// value, so a quick second click was compared against stale state (a
+		// correction could be dropped, or a track toggle re-sent).
+		confirmThenEndInflight();
 	});
 }
 
 void TrackingCamera::setTrack(bool on)
 {
 	// Guard: the toggle VISCA is identical for on and off, so only send it
-	// when the state actually changes. Compare against the last known state.
-	if (m_state.valid && m_state.track == on)
+	// when the state actually changes, compared against a CONFIRMED state:
+	// - while a command is in flight m_state predates it (a second press of a
+	//   hotkey, or Toggle after a panel click, would send the toggle again and
+	//   undo the first one): ignore the request;
+	// - with no valid state yet (first read pending or failed) we cannot know
+	//   which way the toggle goes: ignore it rather than toggle blind.
+	// - offline, m_state is the last value before contact was lost and the
+	//   camera may have changed since (web UI, IR remote, reboot).
+	if (!busy() && m_online && m_state.valid && m_state.track == on)
+		return; // already in that state
+	if (busy() || !m_online || !m_state.valid) {
+		// Hotkeys bypass the panel's disabled controls; say why nothing happened.
+		obs_log(LOG_INFO, "[%s] track %s ignored: %s", m_cfg.name.toUtf8().constData(), on ? "on" : "off",
+			busy()      ? "a command is in flight"
+			: !m_online ? "camera offline"
+				    : "state not read yet");
 		return;
+	}
 	QMap<QString, QString> keys;
 	keys.insert(key::Track, on ? "1" : "0");
 	applyWrite(keys, /*applyTrack=*/true);

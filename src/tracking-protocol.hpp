@@ -145,7 +145,10 @@ struct TrackingState {
 	static TrackingState fromMap(const QMap<QString, QString> &m)
 	{
 		TrackingState s;
-		s.valid = !m.isEmpty();
+		// Only a reply that carries the track flag is a reading: an HTML page or
+		// a partial body would otherwise read as "track off" and steer the
+		// toggle guard the wrong way.
+		s.valid = m.contains(key::Track);
 		s.track = m.value(key::Track) == "1";
 		s.mode = modeFromString(m.value(key::Mode));
 		int thresh = m.value(key::BodyThresh, "141").toInt();

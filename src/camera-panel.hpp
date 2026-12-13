@@ -21,6 +21,9 @@ class QComboBox;
 class QCheckBox;
 class QButtonGroup;
 class QSlider;
+class QBoxLayout;
+class QFormLayout;
+class WrapRow;
 
 // The control block for a single camera (see mockup): status + big track
 // toggle, mode, figure size, auto zoom/tilt, character position, retention.
@@ -32,6 +35,10 @@ class CameraPanel : public QWidget {
 public:
 	CameraPanel(TrackingCamera *camera, QWidget *parent = nullptr);
 
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	void changeEvent(QEvent *event) override;
+
 private slots:
 	void syncFromState();
 	void syncOnline(bool online);
@@ -41,9 +48,17 @@ private slots:
 private:
 	void buildUi();
 	void setControlsEnabled(bool enabled);
+	void applyCompactLayout(int width);
+	bool commitableRelease(QSlider *slider);
+	void revertIfUncommitable(QSlider *slider);
+
+	// Below this inner width the form puts labels above their fields.
+	static constexpr int kCompactWidth = 300;
 
 	TrackingCamera *m_camera;
 
+	QBoxLayout *m_header = nullptr;
+	QFormLayout *m_form = nullptr;
 	QLabel *m_statusDot = nullptr;
 	QLabel *m_nameLabel = nullptr;
 	QPushButton *m_trackButton = nullptr;
@@ -55,6 +70,9 @@ private:
 	QButtonGroup *m_positionGroup = nullptr;
 	QSlider *m_retentionSlider = nullptr;
 	QLabel *m_retentionValue = nullptr;
+	WrapRow *m_figureRow = nullptr;
+	WrapRow *m_autoRow = nullptr;
+	WrapRow *m_positionRow = nullptr;
 
 	bool m_syncing = false; // guard against echoing state->control->command
 };

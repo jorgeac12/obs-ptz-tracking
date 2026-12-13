@@ -50,6 +50,8 @@ target_sources(
     src/tracking-protocol.hpp
     src/camera-panel.cpp
     src/camera-panel.hpp
+    src/wrap-row.cpp
+    src/wrap-row.hpp
     src/tracking-dock.cpp
     src/tracking-dock.hpp
     src/config.cpp

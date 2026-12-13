@@ -17,6 +17,8 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QObject>
 #include <QTimer>
 
+#include <functional>
+
 // One camera: owns a TrackingClient, polls state, exposes high-level setters,
 // and enforces the track on/off guard (only sends the toggle VISCA when the
 // desired state differs from what the camera reports).
@@ -55,6 +57,9 @@ signals:
 
 private:
 	void applyWrite(const QMap<QString, QString> &keys, bool applyTrack);
+	void refreshThen(std::function<void(bool ok)> done);
+	void confirmThenEndInflight();
+	void confirmSince(quint64 okCountAtWrite);
 	void beginInflight();
 	void endInflight();
 	void setOnline(bool online);
@@ -66,6 +71,8 @@ private:
 	bool m_online = false;
 	int m_failCount = 0;
 	int m_inflight = 0;
+	quint64 m_readOkCount = 0; // successful reads so far (confirms writes)
 
 	static constexpr int kMaxFailBeforeOffline = 2;
+	static constexpr int kConfirmRetryMs = 500;
 };
