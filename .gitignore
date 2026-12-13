@@ -7,6 +7,8 @@
 !/cmake
 !/data
 !/dist
+!/docs
+!/community
 !/src
 !.clang-format
 !.gersemirc
@@ -32,3 +34,6 @@ Bench/
 
 # Local deployment config (real camera IPs/credentials, never published)
 deploy/
+
+# Internal protocol notes with real camera IPs, serials and credentials (never published)
+/docs/PROTOCOL.md

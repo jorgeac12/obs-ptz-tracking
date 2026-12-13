@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTZ Tracking Control para OBS Studio</title>
+<meta name="description" content="Dock gratuito para OBS Studio que liga e desliga o tracking por IA de câmeras PTZ RUNPU, SMTAV e outras da plataforma ValueHD, feito para voluntários de transmissão de culto.">
+<link rel="alternate" hreflang="en" href="../">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<header class="wrap topbar">
+	<a class="brand" href="./"><span class="lamp" aria-hidden="true"></span>PTZ Tracking Control</a>
+	<nav aria-label="Site">
+		<a href="#instalar">Instalar</a>
+		<a href="#comunidade">Comunidade</a>
+		<a href="../" lang="en" hreflang="en">English</a>
+	</nav>
+</header>
+
+<main id="main">
+	<div class="wrap hero">
+		<div>
+			<h1>Ligue e desligue o tracking das câmeras sem sair do OBS</h1>
+			<p class="lede">Um dock gratuito para o OBS Studio que controla o tracking por IA das câmeras PTZ RUNPU, SMTAV e outras da plataforma ValueHD. Feito para o voluntário da mesa de transmissão, para ninguém precisar abrir a página da câmera no meio do culto.</p>
+			<div class="actions">
+				<a class="btn" href="https://github.com/jorgeac12/obs-ptz-tracking/releases/latest">Baixar para Windows</a>
+				<a href="#instalar">Como instalar</a>
+			</div>
+			<p class="fine">Versão 0.1.3 para OBS Studio 31 e 32. Gratuito e de código aberto, licença GPL-2.0.</p>
+		</div>
+		<figure class="dock" data-tracking="on">
+			<div class="dock-frame">
+				<div class="dock-title">PTZ Tracking</div>
+				<img src="../assets/dock-pt.png" width="720" height="1126" alt="O dock PTZ Tracking no OBS com duas câmeras. Cada uma tem o botão de tracking ligado ou desligado, o modo, o enquadramento, auto zoom e tilt, a posição e o tempo de retenção.">
+			</div>
+			<figcaption class="tally">
+				<p id="tally-hint">O botão que mais importa no domingo.</p>
+				<button type="button" aria-pressed="true" aria-describedby="tally-hint" data-on="TRACKING ON" data-off="TRACKING OFF">TRACKING ON</button>
+			</figcaption>
+		</figure>
+	</div>
+
+	<section id="recursos">
+		<div class="wrap cols">
+			<div>
+				<h2>Tudo o que o menu de tracking da câmera faz, num dock só</h2>
+				<p class="intro">Cada câmera ganha o seu painel. O que aparece é lido da própria câmera, então o dock mostra o que ela está fazendo de verdade.</p>
+			</div>
+			<dl class="controls">
+				<dt>Tracking</dt><dd>Liga ou desliga o tracking de cada câmera com um clique.</dd>
+				<dt>Modo</dt><dd>Apresentador, Zona ou Auto Frame.</dd>
+				<dt>Enquadramento</dt><dd>Corpo inteiro, tronco, rosto ou um tamanho personalizado.</dd>
+				<dt>Auto Zoom e Tilt</dt><dd>A câmera acompanha altura e distância sozinha.</dd>
+				<dt>Posição</dt><dd>Mantém quem fala à esquerda, no centro ou à direita do quadro.</dd>
+				<dt>Retenção</dt><dd>Quanto tempo a câmera espera antes de desistir de um alvo perdido.</dd>
+				<dt>Atalhos</dt><dd>Alternar, ligar e desligar para cada câmera, prontos para o Stream Deck.</dd>
+			</dl>
+		</div>
+	</section>
+
+	<section id="ao-vivo">
+		<div class="wrap cols">
+			<div>
+				<h2>Feito para usar ao vivo</h2>
+			</div>
+			<ul class="points">
+				<li><h3>O OBS não trava</h3><p>Toda conversa com a câmera roda em segundo plano, com tempo limite curto. Se uma câmera cair da rede, o painel dela mostra offline e a transmissão segue.</p></li>
+				<li><h3>Nenhum comando perdido</h3><p>Nessas câmeras o comando de tracking é um alternador: um segundo toque pode desligar o tracking no ar. O dock ignora o toque enquanto o comando anterior não terminou, com a câmera offline ou antes de saber o estado dela.</p></li>
+				<li><h3>Seguro num dock estreito</h3><p>Rolar o dock nunca muda um ajuste, clicar num botão não faz o painel pular, e o layout cabe num dock de até 170 pixels.</p></li>
+			</ul>
+		</div>
+	</section>
+
+	<section id="cameras">
+		<div class="wrap cols">
+			<div>
+				<h2>Funciona com a minha câmera?</h2>
+			</div>
+			<div>
+				<p>Funciona com câmeras PTZ com tracking por IA feitas na plataforma ValueHD, vendidas com marcas como RUNPU e SMTAV. Na página web da câmera, procure o firmware <code>X8.02.xx</code> e o modelo <code>F3. V</code>.</p>
+				<p>Na dúvida? Pergunte nas <a href="https://github.com/jorgeac12/obs-ptz-tracking/discussions">Discussions</a> com o modelo e o firmware, e alguém ajuda a conferir.</p>
+				<p class="note">Este plugin cuida só do tracking. Para pan, tilt, zoom e presets, use junto com o <a href="https://github.com/glikely/obs-ptz">obs-ptz</a>. Os dois docks ficam lado a lado.</p>
+			</div>
+		</div>
+	</section>
+
+	<section id="instalar">
+		<div class="wrap cols">
+			<div>
+				<h2>Instalar no Windows</h2>
+				<p class="intro">Uns dois minutos. Você precisa de permissão de administrador no PC uma vez.</p>
+			</div>
+			<div>
+				<ol class="steps">
+					<li>Baixe o <code>obs-ptz-tracking-0.1.3-windows-x64-obs-root.zip</code> na <a href="https://github.com/jorgeac12/obs-ptz-tracking/releases/latest">versão mais recente</a>.</li>
+					<li>Feche o OBS por completo.</li>
+					<li>Extraia o zip dentro de <code>C:\Program Files\obs-studio\</code> e permita substituir os arquivos. Ele acrescenta arquivos às pastas <code>obs-plugins</code> e <code>data</code> que já existem.</li>
+					<li>Abra o OBS e ligue <strong>Docks › PTZ Tracking</strong>.</li>
+				</ol>
+				<p class="fine">A rede da igreja bloqueia downloads do GitHub? O mesmo zip está na <a href="https://github.com/jorgeac12/obs-ptz-tracking/tree/main/dist">pasta dist</a>. No macOS ou no Linux, compile a partir do <a href="https://github.com/jorgeac12/obs-ptz-tracking">código-fonte</a>.</p>
+			</div>
+		</div>
+	</section>
+
+	<section id="configurar">
+		<div class="wrap cols">
+			<div>
+				<h2>Cadastre as suas câmeras</h2>
+				<p class="intro">O dock abre com duas câmeras de exemplo. Aponte para as suas com um arquivo pequeno.</p>
+			</div>
+			<div>
+				<p>Com o OBS fechado, crie ou edite o <code>cameras.json</code> em <code>%AppData%\obs-studio\plugin_config\obs-ptz-tracking\</code>:</p>
+<pre><code>{
+  "cameras": [
+    { "id": "cam1", "name": "Câmera do Palco", "host": "192.168.1.50",
+      "user": "admin", "password": "senha-da-camera" },
+    { "id": "cam2", "name": "Câmera Aberta", "host": "192.168.1.51",
+      "user": "admin", "password": "senha-da-camera" }
+  ]
+}</code></pre>
+				<p>Use o IP, o usuário e a senha que você usa na página web da câmera. Abra o OBS de novo e cada câmera aparece com o seu painel e os seus atalhos.</p>
+				<p class="fine">O arquivo fica só no seu PC. Quem conseguir abrir a sua pasta de usuário do Windows consegue ler, então mantenha essa conta reservada.</p>
+			</div>
+		</div>
+	</section>
+
+	<section id="comunidade">
+		<div class="wrap">
+			<h2>Comunidade</h2>
+			<p class="intro">O plugin cresce com quem usa toda semana. Conte como está sendo na sua igreja ou no seu estúdio.</p>
+			<div class="ways">
+				<div><h3><a href="https://github.com/jorgeac12/obs-ptz-tracking/discussions">Pergunte e compartilhe</a></h3><p>Dúvidas, modelos de câmera que funcionam, fotos da sua mesa de transmissão e ideias para a próxima versão.</p></div>
+				<div><h3><a href="https://github.com/jorgeac12/obs-ptz-tracking/issues">Relate um problema</a></h3><p>Algo quebrou? Abra uma issue com a versão do OBS, o modelo da câmera e o log do OBS.</p></div>
+				<div><h3><a href="https://github.com/jorgeac12/obs-ptz-tracking">Contribua</a></h3><p>Traduções, testes em outras câmeras e código são muito bem-vindos. Comece por uma issue ou um post nas Discussions.</p></div>
+			</div>
+			<p class="origin">Começou com voluntários da equipe de produção de culto da Lagoinha Hortolândia, para manter duas câmeras com tracking sob controle durante as transmissões ao vivo.</p>
+		</div>
+	</section>
+</main>
+
+<footer>
+	<div class="wrap">
+		<p>O PTZ Tracking Control é software livre sob a licença GPL-2.0.</p>
+		<p>Sem vínculo com o OBS Project, a ValueHD, a RUNPU ou a SMTAV.</p>
+	</div>
+</footer>
+<script src="../assets/tally.js"></script>
+</body>
+</html>

@@ -9,6 +9,10 @@ It complements [`glikely/obs-ptz`](https://github.com/glikely/obs-ptz) (which
 handles pan/tilt/zoom and presets): this plugin owns **tracking only**, in a
 separate dock, so the two can be docked side by side.
 
+> Project page, install guide and community:
+> https://jorgeac12.github.io/obs-ptz-tracking/ (em português:
+> https://jorgeac12.github.io/obs-ptz-tracking/pt/)
+
 > Ships with two example cameras. Point it at your own cameras by editing
 > `cameras.json` (see **Configuring cameras** below).
 
