@@ -34,6 +34,7 @@
 	--slate: #4b5868;
 	--rule: #cfd6de;
 	--tally: #2f8f46;
+	--tally-strong: #1f7a3a;
 	--tally-glow: rgba(47, 143, 70, 0.35);
 	--booth: #272a33;
 	--link: #1f4fbf;
@@ -247,8 +248,8 @@ h1 {
 }
 
 .tally button[aria-pressed="true"] {
-	background: var(--tally);
-	border-color: var(--tally);
+	background: var(--tally-strong);
+	border-color: var(--tally-strong);
 	color: #fff;
 }
 

@@ -33,7 +33,7 @@ separate dock, so the two can be docked side by side.
 The camera exposes a CGI HTTP API (lighttpd, HTTP Digest auth). The plugin uses
 Qt's `QNetworkAccessManager` to read and write the tracking configuration. The
 protocol was reverse-engineered from the camera's own web UI and validated
-against real hardware — see [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+against real hardware.
 
 Compatible camera identity: `device_model="F3. V"`, `versioninfo="X8.02.xx"`
 (ValueHD V63XS platform).
@@ -92,7 +92,7 @@ Its top level is `obs-ptz-tracking\bin\64bit\` + `…\data\`:
 On first run the two default cameras are used. To change them, edit:
 
 ```
-%AppData%\obs-studio\plugins\obs-ptz-tracking\config\cameras.json
+%AppData%\obs-studio\plugin_config\obs-ptz-tracking\cameras.json
 ```
 
 (or the equivalent module config path on your OS). Each entry has
