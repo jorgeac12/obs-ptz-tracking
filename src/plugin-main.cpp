@@ -18,6 +18,10 @@ per-camera hotkeys (Toggle / On / Off) usable from a Stream Deck.
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
+#include <util/config-file.h>
+
+#include <QByteArray>
+#include <QTimer>
 
 #include <QDockWidget>
 #include <QMainWindow>
@@ -102,12 +106,24 @@ void createDock()
 	// restoreDockWidget() applies it now (docked area, floating geometry and
 	// visibility), so the dock reopens where the user left it instead of
 	// floating or hidden on every start.
+	// restoreDockWidget() alone reported success but left the dock out of
+	// place, so after the other FINISHED_LOADING handlers have run we re-apply
+	// the whole saved layout ([BasicWindow] DockState), exactly what OBS does at
+	// startup, now that this dock exists and can take its saved slot.
 	auto *mainWindow = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 	auto *frame = qobject_cast<QDockWidget *>(g_dock->parentWidget());
 	if (mainWindow && frame) {
-		const bool restored = mainWindow->restoreDockWidget(frame);
-		obs_log(LOG_INFO, "PTZ Tracking dock layout %s",
-			restored ? "restored" : "not in saved state (first run)");
+		mainWindow->restoreDockWidget(frame);
+		QTimer::singleShot(0, mainWindow, [mainWindow]() {
+			config_t *cfg = obs_frontend_get_user_config();
+			const char *state = cfg ? config_get_string(cfg, "BasicWindow", "DockState") : nullptr;
+			if (!state || !*state) {
+				obs_log(LOG_INFO, "PTZ Tracking dock layout: no saved layout (first run)");
+				return;
+			}
+			const bool ok = mainWindow->restoreState(QByteArray::fromBase64(QByteArray(state)));
+			obs_log(LOG_INFO, "PTZ Tracking dock layout %s", ok ? "restored" : "restore failed");
+		});
 	}
 }
 

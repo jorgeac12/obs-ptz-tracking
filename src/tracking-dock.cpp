@@ -129,15 +129,14 @@ TrackingDock::TrackingDock(QWidget *parent) : QWidget(parent)
 			for (TrackingCamera *cam : m_cameras)
 				cam->enforceOsdOff();
 	});
+	// Rarely used: it sits at the bottom, under the camera panels.
 	auto *osdRow = new QWidget(this);
 	auto *osdLayout = new QVBoxLayout(osdRow);
 	osdLayout->setContentsMargins(8, 6, 8, 6);
 	osdLayout->addWidget(m_osdCheck);
-	outer->addWidget(osdRow);
-	auto *topLine = new QFrame(this);
-	topLine->setFrameShape(QFrame::HLine);
-	topLine->setFrameShadow(QFrame::Sunken);
-	outer->addWidget(topLine);
+	auto *bottomLine = new QFrame(this);
+	bottomLine->setFrameShape(QFrame::HLine);
+	bottomLine->setFrameShadow(QFrame::Sunken);
 
 	// --- camera panels ---
 	auto *scroll = new QScrollArea(this);
@@ -173,6 +172,8 @@ TrackingDock::TrackingDock(QWidget *parent) : QWidget(parent)
 
 	scroll->setWidget(content);
 	outer->addWidget(scroll, 1);
+	outer->addWidget(bottomLine);
+	outer->addWidget(osdRow);
 
 	connect(&m_onAirTimer, &QTimer::timeout, this, &TrackingDock::updateOnAir);
 	m_onAirTimer.start(kOnAirPollMs);
