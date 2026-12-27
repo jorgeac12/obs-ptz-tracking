@@ -23,6 +23,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QFrame>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
@@ -129,14 +130,30 @@ TrackingDock::TrackingDock(QWidget *parent) : QWidget(parent)
 			for (TrackingCamera *cam : m_cameras)
 				cam->enforceOsdOff();
 	});
-	// Rarely used: it sits at the bottom, under the camera panels.
+	// Rarely used, so kept out of the way (what is used all the time stays in
+	// reach, the rest further off): it sits after the camera panels, inside a
+	// collapsed "Advanced options" section that starts closed on every launch.
 	auto *osdRow = new QWidget(this);
 	auto *osdLayout = new QVBoxLayout(osdRow);
-	osdLayout->setContentsMargins(8, 6, 8, 6);
+	osdLayout->setContentsMargins(16, 0, 8, 6);
 	osdLayout->addWidget(m_osdCheck);
-	auto *bottomLine = new QFrame(this);
-	bottomLine->setFrameShape(QFrame::HLine);
-	bottomLine->setFrameShadow(QFrame::Sunken);
+	osdRow->setVisible(false);
+
+	auto *advButton = new QToolButton(this);
+	advButton->setText(T("Advanced"));
+	advButton->setCheckable(true);
+	advButton->setChecked(false);
+	advButton->setAutoRaise(true);
+	advButton->setFocusPolicy(Qt::NoFocus);
+	advButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	advButton->setArrowType(Qt::RightArrow);
+	connect(advButton, &QToolButton::toggled, this, [advButton, osdRow](bool open) {
+		advButton->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+		osdRow->setVisible(open);
+	});
+	auto *advLine = new QFrame(this);
+	advLine->setFrameShape(QFrame::HLine);
+	advLine->setFrameShadow(QFrame::Sunken);
 
 	// --- camera panels ---
 	auto *scroll = new QScrollArea(this);
@@ -168,12 +185,13 @@ TrackingDock::TrackingDock(QWidget *parent) : QWidget(parent)
 		layout->addWidget(new CameraPanel(cam, content));
 		cam->startPolling(3000);
 	}
+	layout->addWidget(advLine);
+	layout->addWidget(advButton, 0, Qt::AlignLeft);
+	layout->addWidget(osdRow);
 	layout->addStretch(1);
 
 	scroll->setWidget(content);
 	outer->addWidget(scroll, 1);
-	outer->addWidget(bottomLine);
-	outer->addWidget(osdRow);
 
 	connect(&m_onAirTimer, &QTimer::timeout, this, &TrackingDock::updateOnAir);
 	m_onAirTimer.start(kOnAirPollMs);
