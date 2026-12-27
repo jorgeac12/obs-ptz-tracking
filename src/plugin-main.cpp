@@ -18,7 +18,12 @@ per-camera hotkeys (Toggle / On / Off) usable from a Stream Deck.
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
+#include <util/config-file.h>
 
+#include <QByteArray>
+#include <QTimer>
+
+#include <QDockWidget>
 #include <QMainWindow>
 #include <QString>
 #include <vector>
@@ -94,6 +99,32 @@ void createDock()
 
 	registerHotkeys();
 	obs_log(LOG_INFO, "PTZ Tracking dock added");
+
+	// The dock is added at FINISHED_LOADING (so the locale is ready), which is
+	// after OBS already ran QMainWindow::restoreState() for the saved layout.
+	// Qt keeps the saved placement of dock widgets it did not find at that time;
+	// restoreDockWidget() applies it now (docked area, floating geometry and
+	// visibility), so the dock reopens where the user left it instead of
+	// floating or hidden on every start.
+	// restoreDockWidget() alone reported success but left the dock out of
+	// place, so after the other FINISHED_LOADING handlers have run we re-apply
+	// the whole saved layout ([BasicWindow] DockState), exactly what OBS does at
+	// startup, now that this dock exists and can take its saved slot.
+	auto *mainWindow = static_cast<QMainWindow *>(obs_frontend_get_main_window());
+	auto *frame = qobject_cast<QDockWidget *>(g_dock->parentWidget());
+	if (mainWindow && frame) {
+		mainWindow->restoreDockWidget(frame);
+		QTimer::singleShot(0, mainWindow, [mainWindow]() {
+			config_t *cfg = obs_frontend_get_user_config();
+			const char *state = cfg ? config_get_string(cfg, "BasicWindow", "DockState") : nullptr;
+			if (!state || !*state) {
+				obs_log(LOG_INFO, "PTZ Tracking dock layout: no saved layout (first run)");
+				return;
+			}
+			const bool ok = mainWindow->restoreState(QByteArray::fromBase64(QByteArray(state)));
+			obs_log(LOG_INFO, "PTZ Tracking dock layout %s", ok ? "restored" : "restore failed");
+		});
+	}
 }
 
 void onFrontendEvent(enum obs_frontend_event event, void *)
@@ -102,6 +133,7 @@ void onFrontendEvent(enum obs_frontend_event event, void *)
 	// obs_module_load ran before the module locale was ready, so the dock title
 	// (and any obs_module_text lookup) came back as the raw key, e.g.
 	// "Dock.Title". By FINISHED_LOADING the locale and main window are ready.
+	// createDock() then re-applies the saved dock placement (see there).
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING)
 		createDock();
 }

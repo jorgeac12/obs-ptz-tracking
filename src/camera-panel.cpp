@@ -50,8 +50,10 @@ CameraPanel::CameraPanel(TrackingCamera *camera, QWidget *parent) : QWidget(pare
 	connect(m_camera, &TrackingCamera::onlineChanged, this, &CameraPanel::syncOnline);
 	connect(m_camera, &TrackingCamera::busyChanged, this, &CameraPanel::syncBusy);
 	connect(m_camera, &TrackingCamera::commandFinished, this, &CameraPanel::onCommandFinished);
+	connect(m_camera, &TrackingCamera::onAirChanged, this, &CameraPanel::syncOnAir);
 
 	syncOnline(m_camera->online());
+	syncOnAir(m_camera->onAir());
 	syncFromState();
 }
 
@@ -117,7 +119,14 @@ void CameraPanel::buildUi()
 	m_nameLabel->setFont(nameFont);
 	m_nameLabel->setMinimumWidth(0);
 	m_nameLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	// "NO AR" tag: this camera is in OBS's program, so detection boxes are kept
+	// off for it whatever the dock checkbox says.
+	m_onAirLabel = new QLabel(T("OnAir"));
+	m_onAirLabel->setToolTip(T("OnAir.Tooltip"));
+	m_onAirLabel->setStyleSheet("QLabel{background:#c62828;color:white;font-weight:bold;padding:0 4px;border-radius:3px;}");
+	m_onAirLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	nameRow->addWidget(m_statusDot);
+	nameRow->addWidget(m_onAirLabel);
 	nameRow->addWidget(m_nameLabel, 1);
 
 	m_trackButton = new QPushButton(T("Track.Off"));
@@ -443,6 +452,16 @@ void CameraPanel::syncOnline(bool online)
 	m_nameLabel->setText(online ? m_camera->config().name : m_camera->config().name + "  " + T("Offline"));
 	// Never re-enable mid-command (e.g. from the failure flash timer).
 	setControlsEnabled(online && !m_camera->busy());
+}
+
+void CameraPanel::syncOnAir(bool onAir)
+{
+	// Keep its space so the header never shifts under the mouse: hide by
+	// making it transparent, not by removing it from the layout.
+	QSizePolicy sp = m_onAirLabel->sizePolicy();
+	sp.setRetainSizeWhenHidden(true);
+	m_onAirLabel->setSizePolicy(sp);
+	m_onAirLabel->setVisible(onAir);
 }
 
 void CameraPanel::syncBusy(bool busy)

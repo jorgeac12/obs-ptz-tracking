@@ -109,8 +109,30 @@ void TrackingCamera::endInflight()
 	}
 }
 
-void TrackingCamera::applyWrite(const QMap<QString, QString> &keys, bool applyTrack)
+void TrackingCamera::setOnAir(bool onAir)
 {
+	if (m_onAir == onAir)
+		return;
+	m_onAir = onAir;
+	obs_log(LOG_INFO, "[%s] %s", m_cfg.name.toUtf8().constData(), onAir ? "on air" : "off air");
+	emit onAirChanged(onAir);
+}
+
+void TrackingCamera::enforceOsdOff()
+{
+	// Off air only: an apply on an on-air camera is exactly what we avoid; its
+	// next real command will carry osd_mode=0 anyway.
+	if (m_onAir || !m_online || busy() || !m_state.valid || !m_state.osd || wantedOsd() == "1")
+		return;
+	applyWrite({}, false);
+}
+
+void TrackingCamera::applyWrite(const QMap<QString, QString> &keysIn, bool applyTrack)
+{
+	// Every apply makes the firmware redraw its detection boxes for a while when
+	// osd_mode is 1, so the osd value rides along in the same postfulltrack.
+	QMap<QString, QString> keys = keysIn;
+	keys.insert(key::OsdMode, wantedOsd());
 	beginInflight();
 	m_client->writeTracking(keys, applyTrack, [this](bool ok) {
 		emit commandFinished(ok);
