@@ -47,6 +47,18 @@ public:
 	void setPosition(ptztrack::Position pos);
 	void setRetention(int seconds);
 
+	// Detection boxes (common.osd_mode). The firmware draws them for a few
+	// seconds after a config apply when osd_mode is 1. Every write carries the
+	// osd value we want: on only if the operator allows it (dock checkbox,
+	// shared by all cameras) AND this camera is not on air in OBS.
+	static bool allowOsd() { return s_allowOsd; }
+	static void setAllowOsd(bool allow) { s_allowOsd = allow; }
+	bool onAir() const { return m_onAir; }
+	void setOnAir(bool onAir);
+	// If the camera still has osd_mode on but should not, turn it off now
+	// (only off air, idle and online). Used when the operator unticks the box.
+	void enforceOsdOff();
+
 signals:
 	void stateChanged();
 	void onlineChanged(bool online);
@@ -54,9 +66,14 @@ signals:
 	// Emitted when a write transaction settles. ok=false means the camera did
 	// not accept the command; the UI must not present it as applied.
 	void commandFinished(bool ok);
+	void onAirChanged(bool onAir);
 
 private:
-	void applyWrite(const QMap<QString, QString> &keys, bool applyTrack);
+	QString wantedOsd() const { return (s_allowOsd && !m_onAir) ? QStringLiteral("1") : QStringLiteral("0"); }
+	static inline bool s_allowOsd = false;
+	bool m_onAir = false;
+
+	void applyWrite(const QMap<QString, QString> &keysIn, bool applyTrack);
 	void refreshThen(std::function<void(bool ok)> done);
 	void confirmThenEndInflight();
 	void confirmSince(quint64 okCountAtWrite);

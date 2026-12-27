@@ -12,11 +12,16 @@ the Free Software Foundation; either version 2 of the License, or
 
 #include <QWidget>
 #include <QList>
+#include <QHash>
+#include <QSet>
+#include <QTimer>
 
 class TrackingCamera;
+class QCheckBox;
 
 // The dock content: one CameraPanel per configured camera, stacked vertically.
-// Owns the TrackingCamera objects and their polling.
+// Owns the TrackingCamera objects and their polling, the "show detection boxes"
+// option, and the on-air watch (which camera is in OBS's program output).
 class TrackingDock : public QWidget {
 	Q_OBJECT
 
@@ -27,5 +32,11 @@ public:
 	const QList<TrackingCamera *> &cameras() const { return m_cameras; }
 
 private:
+	void updateOnAir();
+
 	QList<TrackingCamera *> m_cameras;
+	QCheckBox *m_osdCheck = nullptr;
+	QTimer m_onAirTimer;
+	QHash<TrackingCamera *, qint64> m_lastSeenOnAirMs; // grace after leaving program
+	QSet<TrackingCamera *> m_neverFound;               // logged once: no OBS source for it
 };

@@ -44,6 +44,7 @@ private slots:
 	void syncOnline(bool online);
 	void syncBusy(bool busy);
 	void onCommandFinished(bool ok);
+	void syncOnAir(bool onAir);
 
 private:
 	void buildUi();
@@ -61,6 +62,7 @@ private:
 	QFormLayout *m_form = nullptr;
 	QLabel *m_statusDot = nullptr;
 	QLabel *m_nameLabel = nullptr;
+	QLabel *m_onAirLabel = nullptr;
 	QPushButton *m_trackButton = nullptr;
 	QComboBox *m_modeCombo = nullptr;
 	QButtonGroup *m_figureGroup = nullptr;

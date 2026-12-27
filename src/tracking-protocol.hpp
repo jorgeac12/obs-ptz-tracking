@@ -127,6 +127,7 @@ struct TrackingState {
 	Position position = Position::Middle;
 	int retention = RetentionMax; // target_retention_time
 	int startPreset = -1;
+	bool osd = false; // common.osd_mode: detection boxes drawn on the video
 
 	static Figure figureFrom(const QString &bodyMode, int thresh)
 	{
@@ -162,6 +163,7 @@ struct TrackingState {
 		if (ok)
 			s.retention = ret;
 		s.startPreset = m.value(key::StartPreset, "-1").toInt();
+		s.osd = m.value(key::OsdMode, "0") == "1";
 		return s;
 	}
 };
